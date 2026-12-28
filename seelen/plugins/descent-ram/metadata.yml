@@ -1,0 +1,15 @@
+id: "@descent/ram"
+metadata: { displayName: "Descent: RAM" }
+icon: FaMemory
+target: "@seelen/fancy-toolbar"
+plugin:
+  scopes: [Memory]
+  template: |-
+    const used = (memory.total - memory.free) / memory.total * 100;
+    return [
+      Group({ content: "ram", style: { color: "var(--color-gray-500)" } }),
+      Group({ content: used.toFixed(0) + "%", style: { color: "var(--d-teal)", fontWeight: 600, minWidth: "4ch", textAlign: "right" } }),
+    ];
+  tooltip: |-
+    const gb = 1024 * 1024 * 1024;
+    return "RAM: " + ((memory.total - memory.free) / gb).toFixed(1) + " / " + (memory.total / gb).toFixed(1) + " GB";

@@ -1,0 +1,7 @@
+# made on each computer
+/state/
+*.exe
+*.log
+# personal settings of Claude Code
+.claude/settings.local.json
+CLAUDE.local.md

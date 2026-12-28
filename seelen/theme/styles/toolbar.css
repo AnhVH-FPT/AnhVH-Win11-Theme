@@ -1,0 +1,43 @@
+body { font-family: var(--d-code); font-feature-settings: "calt" 0, "tnum"; font-weight: 400; font-size: calc(var(--config-item-size) * .76); }
+.ft-bar { background: none !important; overflow: visible; padding: 0; }
+/* three islands of glass */
+.ft-bar .ft-bar-left, .ft-bar .ft-bar-center, .ft-bar .ft-bar-right {
+  width: fit-content; max-width: 100%; padding: 0 8px; gap: 2px;
+  background: var(--d-glass); border: 1px solid var(--d-line); border-radius: 11px; position: relative;
+}
+.ft-bar .ft-bar-right { justify-self: end; }
+.ft-bar .ft-bar-center { padding: 0 14px; }
+.ft-bar .ft-bar-center::after {
+  content: ""; position: absolute; left: 18px; right: 18px; bottom: -1px; height: 2px; border-radius: 2px;
+  background: var(--d-path); box-shadow: 0 0 8px var(--d-glow);
+}
+.ft-bar-item { height: calc(100% - 6px); padding: 0 6px; }
+.ft-bar-item.ft-bar-item-clickable { border-radius: 7px; }
+.ft-bar-item-badge { background: var(--d-pink); color: var(--color-gray-50); font-weight: 600; }
+/* one hue for each part of the machine, as an editor colours code */
+.ft-bar-right .svg-icon { color: var(--color-gray-700); }
+[data-plugin-id="@seelen/tb-calendar-popup"] { font-weight: 600; }
+[data-plugin-id="@descent/focus"] { flex-shrink: 1; min-width: 60px; }
+[data-plugin-id="@descent/prompt"] { color: var(--d-teal); font-weight: 700; }
+/* the figures keep their width; only the window title gives way */
+.ft-bar-right .ft-bar-item, .ft-bar-right .ft-bar-item-content { flex-shrink: 0; }
+@media (max-width: 1800px) {
+  .ft-bar-item { padding: 0 2px; }
+  .ft-bar .ft-bar-center { padding: 0 8px; }
+  .ft-bar .ft-bar-right { gap: 1px; padding: 0 5px; font-size: .9em; }
+  .ft-bar-item-canvas { width: 26px !important; }
+}
+/* The desktop icons start at the very top now that the bar keeps no room for itself: the left island stands next to
+   the clock instead of on them, and the empty stretches let clicks through. */
+.ft-bar .ft-bar-left { justify-self: end; max-width: min(440px, 100%); margin-right: 8px; }
+.ft-bar .ft-bar-right { margin-left: 8px; }
+#root, .ft-bar { pointer-events: none; }
+.ft-bar-left, .ft-bar-center, .ft-bar-right, .ft-corner-button { pointer-events: auto; }
+[data-plugin-id="@descent/prompt"], [data-plugin-id="@default/workspaces-dotted"] { flex-shrink: 0; }
+/* While a maximised window is on this screen the bar stays away, also with the mouse at the top edge (Seelen would bring it back there) */
+.ft-bar[data-there-is-maximized-on-background="true"] { visibility: hidden; }
+.ft-bar[data-there-is-maximized-on-background="true"] * { visibility: hidden !important; pointer-events: none !important; }
+/* The right island is as wide as the tray and weather panels below it, and as near to the edge (the same figures are in widgets/descent-tray/index.js) */
+.ft-bar .ft-bar-right { width: min(496px, 40vw) !important; min-width: max-content; justify-content: space-between !important; gap: 0 !important; padding: 0 4px !important; font-size: .84em; translate: 14px 0; }
+.ft-bar .ft-bar-right .ft-bar-item { padding: 0 1.5px; }
+.ft-bar .ft-bar-right .ft-bar-item-canvas { width: 20px !important; }

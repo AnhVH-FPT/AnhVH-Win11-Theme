@@ -1,0 +1,11 @@
+id: "@descent/tray"
+metadata:
+  displayName: "Descent: khay, thời tiết, Claude Code"
+  description: Các biểu tượng khay hệ thống, thời tiết và các phiên Claude Code, nằm trên desktop ngay dưới khối GPU/VRAM.
+  tags: [tray, weather, claude, desktop]
+icon: LuLayoutGrid
+preset: Desktop
+instances: ReplicaByMonitor
+html: !include index.html
+css: !include index.css
+js: !include index.js

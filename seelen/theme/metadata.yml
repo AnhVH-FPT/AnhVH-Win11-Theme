@@ -1,0 +1,15 @@
+id: "@descent/theme"
+metadata:
+  displayName: Descent
+  description: Kính xanh đêm, chữ code, màu theo hình nền gradient descent.
+  tags: [toolbar, weg, dark, developer]
+styles:
+  "@seelen/fancy-toolbar": !include styles/toolbar.css
+  "@seelen/weg": !include styles/dock.css
+  "@seelen/weg-preview": !include styles/preview.css
+  "@seelen/apps-menu": !include styles/apps.css
+  "@seelen/calendar-popup": !include styles/calendar.css
+  "@seelen/task-switcher": !include styles/switcher.css
+  "@seelen/power-menu": !include styles/power.css
+  "@seelen/tooltip": !include styles/tooltip.css
+sharedStyles: !include shared/index.css

@@ -1,0 +1,8 @@
+id: "@descent/prompt"
+metadata: { displayName: "Descent: dấu nhắc lệnh" }
+icon: LuTerminal
+target: "@seelen/fancy-toolbar"
+plugin:
+  scopes: [User]
+  template: return ["❯ ", user.displayName]
+  onClickV2: trigger("@seelen/user-menu")

@@ -1,0 +1,14 @@
+id: "@descent/gpu"
+metadata: { displayName: "Descent: GPU" }
+icon: BsGpuCard
+target: "@seelen/fancy-toolbar"
+plugin:
+  scopes: [Gpu]
+  template: |-
+    const main = gpus.reduce((best, gpu) => gpu.dedicatedMemoryTotal > best.dedicatedMemoryTotal ? gpu : best, gpus[0]);
+    return [
+      Group({ content: "gpu", style: { color: "var(--color-gray-500)" } }),
+      Group({ content: main.usage.toFixed(0) + "%", style: { color: "var(--d-violet)", fontWeight: 600, minWidth: "4ch", textAlign: "right" } }),
+    ];
+  tooltip: |-
+    return gpus.map((gpu) => gpu.name + ": " + gpu.usage.toFixed(0) + "%").join("\n");

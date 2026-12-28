@@ -1,0 +1,15 @@
+id: "@descent/wall"
+metadata:
+  displayName: "Descent: hình nền"
+  description: Nút trên dock mở bảng chọn hình nền (tools/chooser).
+icon: LuImage
+target: "@seelen/weg"
+plugin:
+  scopes: []
+  # its picture is in the theme (styles/dock.css)
+  render: return
+  tooltip: |-
+    return "Đổi hình nền"
+  # tools/theme.ps1 puts the real path in
+  onClick: |-
+    invoke(SeelenCommand.OpenFile, { path: "__CHOOSER__" })

@@ -1,0 +1,20 @@
+isReorderDisabled: false
+left:
+- '@descent/prompt'
+- '@default/workspaces-dotted'
+- '@descent/focus'
+center:
+- '@seelen/tb-calendar-popup'
+right:
+- '@descent/curve'
+- '@descent/gpu'
+- '@descent/vram'
+- '@descent/cpu'
+- '@descent/ram'
+- '@seelen/tb-keyboard-selector'
+- '@seelen/tb-bluetooth-popup'
+- '@seelen/tb-network-popup'
+- '@seelen/tb-media-popup'
+- '@default/power'
+- '@seelen/tb-notifications'
+- '@seelen/tb-quick-settings'

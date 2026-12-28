@@ -1,0 +1,69 @@
+.taskbar { background: var(--d-glass) !important; border: 1px solid transparent; }
+.taskbar[data-has-margin="true"], .taskbar[data-size="min-content"] { border-radius: 18px; }
+.taskbar > .weg-items-container { border-radius: 17px !important; }
+/* the edge runs violet, blue, teal like the ball's trail */
+.taskbar::before {
+  content: ""; position: absolute; inset: -1px; padding: 1.25px; border-radius: 18px; pointer-events: none; opacity: .8;
+  background: var(--d-path); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.weg-item { background: var(--d-tile) !important; box-shadow: none !important; }
+.weg-item:hover { background: var(--d-tile-hover) !important; }
+.weg-item .weg-item-icon { transition: scale .18s ease; }
+.weg-item:hover .weg-item-icon { scale: 1.08; }
+.weg-separator { border-color: var(--d-line) !important; }
+.weg-item-open-sign { background: var(--color-gray-600) !important; }
+.weg-item-open-sign.weg-item-open-sign-focused { background: var(--d-path) !important; box-shadow: 0 0 8px var(--d-glow); }
+.weg-item-open-sign.weg-item-open-sign-attention { background: var(--d-amber) !important; }
+.weg-item-badge { background: var(--d-pink) !important; color: var(--color-gray-50) !important; font-family: var(--d-code); }
+.weg-item-instance-counter-badge { background: var(--color-gray-200) !important; color: var(--color-gray-900) !important; font-family: var(--d-code); }
+.media-session-title, .media-session-author { font-family: var(--d-code); font-weight: 400; }
+.media-session-blurred-thumbnail { opacity: .28 !important; }
+/* The player: with the title on the left and the buttons beside it instead of under it */
+.horizontal .weg-item.media-session-container { width: 100% !important; }
+.horizontal .media-session-container .media-session-info { flex-direction: row !important; justify-content: space-between !important; gap: 8px !important; padding: 4px 8px 4px 12px !important; }
+.horizontal .media-session-container .media-session-title { flex: 1 !important; min-width: 0 !important; margin: 0 !important; text-align: left !important; font-size: .78rem !important; color: var(--slu-std-fg-color) !important; }
+.horizontal .media-session-container .media-session-title-default { text-align: left !important; white-space: nowrap !important; color: var(--slu-std-fg-muted-color) !important; }
+.horizontal .media-session-container .media-session-actions { flex-shrink: 0 !important; color: var(--slu-std-fg-color) !important; }
+.horizontal .media-session-container .media-transport .media-session-actions button { font-size: .82rem !important; padding: 5px !important; }
+.horizontal .media-session-container .media-transport .media-session-actions button:nth-child(2) { font-size: 1rem !important; color: var(--d-violet) !important; }
+.media-session-container .media-session-blurred-thumbnail-container { background-color: transparent !important; }
+/* (Themes stand in a layer below Seelen's own rules: what has to win over those needs !important.) */
+/* Many programs: the player gives its room first, down to its buttons. What still does not fit goes to rows above, which the button ⌃ opens.
+   The left and right groups dissolve into one line, so that the player and the programs in the middle share the room. */
+body #root:has(.taskbar.horizontal) { width: max-content !important; }
+#root .taskbar.horizontal { width: max-content !important; max-width: var(--weg-max-taskbar-width); }
+#root .taskbar.horizontal .weg-items { width: 100% !important; min-width: 0 !important; height: auto !important; min-height: var(--config-item-size); align-items: flex-end !important; gap: var(--config-space-between-items); }
+#root .taskbar.horizontal :is(.weg-items-left, .weg-items-right) { display: contents !important; }
+#root .taskbar.horizontal .weg-item-drag-container { flex: none; }
+#root .taskbar.horizontal .weg-item-drag-container:has(.media-session-container) { flex: 0 100000 200px; width: 200px; min-width: 150px; }
+#root .taskbar.horizontal .weg-items-center {
+  transition-property: none; interpolate-size: allow-keywords; flex: 0 1 auto !important; min-width: 0; flex-wrap: wrap; align-content: flex-start; row-gap: 14px;
+  /* room for the badges and dots around the icons; the next row stays out of sight below it */
+  box-sizing: content-box; height: var(--config-item-size); padding: 7px 6px; margin: -7px -6px;
+  overflow: hidden; scroll-timeline: --dock-rows y;
+}
+#root .taskbar.horizontal { timeline-scope: --dock-rows; }
+/* the unseen divider at the end must not ask for a row of its own */
+#root .taskbar.horizontal .weg-items-center > .weg-item-drag-container:last-child:has(.weg-separator:not(.visible)) { width: 0; margin-left: calc(var(--config-space-between-items) * -1); }
+/* the button: there only while a row is out of sight or open */
+#root .weg-item-drag-container:has([data-plugin-id="@descent/more"]) { display: grid; transition-property: none; width: 0; margin-right: calc(var(--config-space-between-items) * -1); visibility: hidden; overflow: hidden; animation: dock-more linear both; animation-timeline: --dock-rows; }
+@keyframes dock-more { from, to { width: 26px; margin-right: 0; visibility: visible; overflow: visible; } }
+[data-plugin-id="@descent/more"] { width: 26px !important; display: grid; place-items: center; cursor: pointer; }
+[data-plugin-id="@descent/more"] > * { display: none; }
+[data-plugin-id="@descent/more"]::before {
+  content: ""; width: 8px; height: 8px; margin-top: 4px; border: solid var(--d-violet); border-width: 2px 0 0 2px; rotate: 45deg; transition: rotate .18s ease, margin .18s ease;
+}
+/* Open while the pointer rests on the button, and then until it leaves the dock: closing is put off "for ever" as long as the dock is
+   under the pointer, and the wait is dropped when it goes. The first row stays where it was, the others stand above it. */
+#root .taskbar.horizontal:hover .weg-items-center { transition: height 0s 99999s, flex-wrap 0s 99999s; transition-behavior: allow-discrete; }
+#root .taskbar.horizontal:hover .weg-item-drag-container:has([data-plugin-id="@descent/more"]) { transition: width 0s 99999s, margin-right 0s 99999s, visibility 0s 99999s; }
+#root .taskbar.horizontal:has([data-plugin-id="@descent/more"]:hover) .weg-items-center { height: 212px; height: calc-size(auto, size); flex-wrap: wrap-reverse; transition: none; }
+#root .taskbar.horizontal .weg-item-drag-container:has([data-plugin-id="@descent/more"]:hover) { width: 26px; margin-right: 0; visibility: visible; transition: none; }
+/* a short player: only picture and buttons */
+.media-session-container { container-type: inline-size; }
+@container (max-width: 185px) { .media-session-container .media-session-title { display: none !important; } .media-session-container .media-session-info { justify-content: center !important; } }
+/* the time and date at the end (plugins/descent-clock draws them) */
+#root .taskbar.horizontal .weg-item[data-plugin-id="@descent/clock"] { width: 112px !important; padding: 2px 4px !important; cursor: pointer; }
+/* the picture of the wallpaper button (tools/chooser/icon.html) */
+[data-plugin-id="@descent/wall"] { background: url("data:image/webp;base64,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") center / 100% 100% no-repeat !important; cursor: pointer; }
+[data-plugin-id="@descent/wall"] canvas { visibility: hidden; }

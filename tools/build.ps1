@@ -1,0 +1,11 @@
+﻿# Makes the three small programs with the C# compiler that comes with Windows. They must not be running (install.ps1 sees to that).
+$ErrorActionPreference = 'Stop'
+$net = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
+if (-not (Test-Path "$net\csc.exe")) { throw ".NET Framework 4.8 compiler not found: $net\csc.exe" }
+function Make($out, [string[]]$more) {
+  & "$net\csc.exe" /nologo /target:winexe /optimize /codepage:65001 "/out:$PSScriptRoot\$out" @more
+  if ($LASTEXITCODE) { throw "the build of $out failed" }; "built: tools\$out"
+}
+Make 'button\theme-button.exe' '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\button\theme-button.cs"
+Make 'panel\theme-panel.exe' '/r:System.Web.Extensions.dll', "$PSScriptRoot\panel\theme-panel.cs", "$PSScriptRoot\panel\watch.cs"
+Make 'chooser\theme-chooser.exe' "/win32icon:$PSScriptRoot\chooser\chooser.ico", "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\chooser\chooser.cs"

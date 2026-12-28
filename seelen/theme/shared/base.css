@@ -1,0 +1,19 @@
+:root {
+  --d-code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  /* the run of a ball down the mesh: violet, blue, teal */
+  --d-path: linear-gradient(90deg, var(--d-violet), var(--d-blue) 50%, var(--d-teal));
+  --system-accent-color: var(--d-violet) !important;
+  --system-accent-light-color: var(--d-violet) !important; --system-accent-lighter-color: var(--d-blue) !important;
+  --system-accent-dark-color: var(--d-violet) !important; --system-accent-darker-color: var(--d-blue) !important;
+  --slu-std-fg-color: var(--color-gray-900) !important; --slu-std-fg-secondary-color: var(--color-gray-700) !important;
+  --slu-std-fg-muted-color: var(--color-gray-500) !important; --slu-std-fg-disabled-color: var(--color-gray-400) !important;
+  --slu-std-bg-dark-color: var(--color-gray-25) !important; --slu-std-bg-color: var(--color-gray-50) !important;
+  --slu-std-bg-light-color: var(--color-gray-75) !important;
+  --slu-std-ui-hover-overlay: var(--d-tile-hover) !important; --slu-std-ui-selected-overlay: var(--d-tile) !important;
+  --slu-std-ui-pressed-overlay: color-mix(in srgb, var(--d-violet) 34%, transparent) !important;
+}
+.slu-std-popover {
+  border: 1px solid var(--d-line); border-radius: 14px;
+  background: linear-gradient(var(--color-gray-75), var(--color-gray-50));
+  box-shadow: 0 6px 16px var(--d-shadow);
+}

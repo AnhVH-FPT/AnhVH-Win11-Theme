@@ -1,0 +1,133 @@
+// The choice of wallpapers: opened by the button on the dock, closes on a click elsewhere. Every set has a light and a dark picture, each
+// moving and still. It only shows and asks; ..\switch.ps1 does the change. Build: ..\build.ps1.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using Microsoft.Win32;
+using IO = System.IO.Path;
+
+class Chooser : Window {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetCurrentPackageFullName(ref int n, StringBuilder s);
+  static readonly string Tools = IO.GetFullPath(IO.Combine(AppDomain.CurrentDomain.BaseDirectory, "..")), Pics = IO.GetFullPath(IO.Combine(Tools, @"..\wallpapers"));
+  const string Theme = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+  string set = "Descent"; bool still, light, busy; string wrong;
+  Brush text, dim, violet, teal, line, tile, hover;
+  readonly Border shell = new Border();
+
+  static Brush B(string c) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
+  void Read() {
+    try { var l = File.ReadAllLines(IO.Combine(Tools, @"..\state\wallpaper.txt")); if (l.Length > 0 && l[0].Trim() != "") set = l[0].Trim(); still = l.Length > 1 && l[1].Trim() == "still"; } catch (IOException) { }
+    light = Equals(Registry.GetValue(Theme, "SystemUsesLightTheme", 0), 1);
+  }
+  void Colours() {
+    text = B(light ? "#1b2350" : "#e6eaff"); dim = B(light ? "#5a659c" : "#8d99cf"); violet = B(light ? "#6d4ae6" : "#a78bfa"); teal = B(light ? "#0b7f74" : "#5eead4");
+    line = B(light ? "#336d4ae6" : "#447aa2ff"); tile = B(light ? "#14304aa0" : "#1c96a5ff"); hover = B(light ? "#2a304aa0" : "#3896a5ff");
+    shell.Background = B(light ? "#f8eef1fc" : "#f80d1228"); shell.BorderBrush = line;
+  }
+  static List<string> Sets() {
+    var dir = IO.Combine(Pics, "moving"); if (!Directory.Exists(dir)) return new List<string>();
+    return Directory.GetDirectories(dir, "* dark").Select(d => IO.GetFileName(d)).Select(n => n.Substring(0, n.Length - 5))
+      .Where(n => new[] { " dark", " light" }.All(m => File.Exists(IO.Combine(dir, n + m, "index.html")) && File.Exists(IO.Combine(Pics, "still", n + m + ".jpg")))).OrderBy(n => n).ToList();
+  }
+  static readonly Dictionary<string, string> Says = new Dictionary<string, string> {
+    { "Attention", "Mạng chú ý" }, { "Bits", "Dòng bit" }, { "Circuit", "Mạch điện tử" }, { "Code", "Dòng code" }, { "Commits", "Nhánh Git" }, { "Descent", "Gradient descent" }, { "Neural", "Mạng nơ-ron" }, { "Pathfinder", "Tìm đường" }, { "Sorting", "Sắp xếp" },
+    { "Embedding", "Không gian từ" }, { "Diffusion", "Khuếch tán" }, { "Convolution", "Mạng CNN" }, { "Boundary", "Phân lớp" }, { "Fourier", "Vòng Fourier" }, { "Network", "Mạng toàn cầu" } };
+
+  static ImageSource Picture(string name) {
+    var f = IO.Combine(Pics, "moving", name, "thumbnail.jpg"); if (!File.Exists(f)) return null;
+    var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 360; b.UriSource = new Uri(f); b.EndInit(); b.Freeze(); return b;
+  }
+  TextBlock T(string s, double size, Brush c, bool bold) { return new TextBlock { Text = s, FontSize = size, Foreground = c, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center }; }
+
+  // Something to press, by mouse or keyboard.
+  Border Key(UIElement inside, bool on, Thickness pad, string name, Action act) {
+    var b = new Border { Child = inside, Padding = pad, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1.5), Background = on ? hover : Brushes.Transparent, BorderBrush = on ? violet : Brushes.Transparent, Cursor = Cursors.Hand, Focusable = true, FocusVisualStyle = null };
+    System.Windows.Automation.AutomationProperties.SetName(b, name);
+    MouseButtonEventHandler up = (s, e) => { if (!busy) act(); }; b.MouseLeftButtonUp += up;
+    b.KeyDown += (s, e) => { if ((e.Key == Key_Enter || e.Key == System.Windows.Input.Key.Space) && !busy) { e.Handled = true; act(); } };
+    b.MouseEnter += (s, e) => b.Background = hover; b.MouseLeave += (s, e) => b.Background = on ? hover : Brushes.Transparent;
+    b.GotKeyboardFocus += (s, e) => { if (Keyboard.PrimaryDevice.IsKeyDown(System.Windows.Input.Key.Tab)) b.BorderBrush = teal; }; b.LostKeyboardFocus += (s, e) => b.BorderBrush = on ? violet : Brushes.Transparent;
+    return b;
+  }
+  const System.Windows.Input.Key Key_Enter = System.Windows.Input.Key.Enter;
+  UIElement Pair(string a, bool aOn, Action doA, string b, Action doB) {
+    var p = new StackPanel { Orientation = Orientation.Horizontal };
+    p.Children.Add(Key(T(a, 13, aOn ? text : dim, aOn), aOn, new Thickness(14, 5, 14, 6), a, () => { if (!aOn) doA(); }));
+    p.Children.Add(Key(T(b, 13, aOn ? dim : text, !aOn), !aOn, new Thickness(14, 5, 14, 6), b, () => { if (aOn) doB(); }));
+    return new Border { Child = p, Background = tile, CornerRadius = new CornerRadius(10), Margin = new Thickness(10, 0, 0, 0) };
+  }
+  UIElement Card(string name) {
+    const double w = 176, h = 99; bool on = name == set;
+    var both = new Grid { Width = w, Height = h, Clip = new RectangleGeometry(new Rect(0, 0, w, h), 7, 7) };
+    both.Children.Add(new Image { Source = Picture(name + " dark"), Stretch = Stretch.UniformToFill });
+    // the light one over the right part, cut on a slant
+    both.Children.Add(new Image { Source = Picture(name + " light"), Stretch = Stretch.UniformToFill, Clip = Geometry.Parse("M 104,0 L 176,0 176,99 72,99 Z") });
+    var p = new StackPanel(); p.Children.Add(both);
+    var row = new DockPanel { Margin = new Thickness(2, 6, 2, 0) };
+    if (on) { var tick = T("✓", 13, teal, true); DockPanel.SetDock(tick, Dock.Right); row.Children.Add(tick); }
+    row.Children.Add(T(Says.ContainsKey(name) ? Says[name] : name, 12.5, on ? text : dim, on)); p.Children.Add(row);
+    var k = Key(p, on, new Thickness(6), name, () => { if (name != set) Apply(name, still, light); }); k.Margin = new Thickness(3); return k;
+  }
+  void Draw() {
+    Colours();
+    var all = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+    var head = new DockPanel { Margin = new Thickness(6, 0, 6, 10) };
+    // closing works during a change too: that runs on by itself
+    var x = Key(T("✕", 14, text, true), false, new Thickness(10, 4, 10, 5), "Đóng", () => { }); x.ToolTip = "Đóng (Esc)"; x.Margin = new Thickness(12, 0, 0, 0); x.Background = tile;
+    x.MouseLeave += (s, e) => x.Background = tile; x.MouseLeftButtonUp += (s, e) => Close(); x.KeyDown += (s, e) => { if (e.Key == Key_Enter || e.Key == System.Windows.Input.Key.Space) Close(); };
+    DockPanel.SetDock(x, Dock.Right); head.Children.Add(x);
+    var lightPair = Pair("Tối", !light, () => Apply(set, still, false), "Sáng", () => Apply(set, still, true)); DockPanel.SetDock(lightPair, Dock.Right); head.Children.Add(lightPair);
+    var kindPair = Pair("Động", !still, () => Apply(set, false, light), "Tĩnh", () => Apply(set, true, light)); DockPanel.SetDock(kindPair, Dock.Right); head.Children.Add(kindPair);
+    head.Children.Add(T("❯ hình nền", 15, teal, true)); all.Children.Add(head);
+    var cards = new WrapPanel { Width = 5 * 197.5 }; foreach (var s in Sets()) cards.Children.Add(Card(s)); all.Children.Add(cards);
+    var foot = T(wrong ?? (busy ? "Đang đổi hình nền…" : still ? "Hình tĩnh 4K: không dùng VRAM cho hình nền." : "Hình động: đẹp hơn, nhưng dùng thêm VRAM. Chọn Tĩnh khi chạy code nặng."), 12, wrong != null ? B(light ? "#c4357a" : "#f58ab8") : busy ? violet : dim, false);
+    foot.Margin = new Thickness(8, 10, 0, 0); all.Children.Add(foot); if (busy) { cards.Opacity = .55; lightPair.Opacity = kindPair.Opacity = .55; }
+    shell.Child = all;
+  }
+
+  void Apply(string s, bool st, bool li) {
+    busy = true; wrong = null; set = s; still = st; light = li; Draw();
+    // It runs on by itself when this window is closed meanwhile.
+    var p = new Process { EnableRaisingEvents = true, StartInfo = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + IO.Combine(Tools, "switch.ps1") + "\" -NoButton -Mode " + (li ? "light" : "dark") + " -Set \"" + s + "\" -Kind " + (st ? "still" : "moving")) { UseShellExecute = false, CreateNoWindow = true } };
+    p.Exited += (o, e) => { int code = p.ExitCode; Dispatcher.BeginInvoke((Action)(() => { busy = false; Read(); if (code != 0) wrong = "Chưa đổi được. Xem state\\switch.log."; Draw(); })); };
+    p.Start();
+  }
+
+  Chooser(bool stay) {
+    Title = "Đổi hình nền"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; SizeToContent = SizeToContent.WidthAndHeight;
+    FontFamily = new FontFamily("Cascadia Code, Consolas"); TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display); UseLayoutRounding = true;
+    shell.CornerRadius = new CornerRadius(18); shell.BorderThickness = new Thickness(1); shell.Margin = new Thickness(16); shell.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = .45 };
+    Content = shell; Read(); Draw();
+    // above the dock, on the screen with the mouse
+    var at = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).Bounds; double k; using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) k = 96 / g.DpiX;
+    Opacity = 0; Loaded += (s, e) => { Left = (at.Left + at.Width / 2.0) * k - ActualWidth / 2; Top = (at.Bottom) * k - 72 - ActualHeight; Opacity = 1; Activate(); };
+    PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
+    // Windows may refuse this window the focus, and then never says that it lost it: look for a press outside as well.
+    if (!stay) {
+      var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+      look.Tick += (s, e) => { if (Opacity > 0 && System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None) { var m = PointFromScreen(new Point(System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y)); if (m.X < 0 || m.Y < 0 || m.X > ActualWidth || m.Y > ActualHeight) { look.Stop(); Close(); } } };
+      Loaded += (s, e) => look.Start(); Closed += (s, e) => look.Stop();
+    }
+    if (!stay) Deactivated += (s, e) => { try { Close(); } catch (InvalidOperationException) { } };
+  }
+
+  [STAThread] static void Main(string[] a) {
+    // Opened by Seelen, a Store program, what is written to the registry would stay in a copy of its own: start again from Explorer.
+    int n = 0; if (GetCurrentPackageFullName(ref n, null) != 15700) { Process.Start("explorer.exe", "\"" + Assembly.GetExecutingAssembly().Location + "\""); return; }
+    bool first; using (new Mutex(true, "anhvh-theme-chooser", out first)) if (first) new Application().Run(new Chooser(a.Contains("--stay")));
+  }
+}

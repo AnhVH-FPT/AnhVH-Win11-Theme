@@ -1,0 +1,16 @@
+id: "@descent/vram"
+metadata: { displayName: "Descent: VRAM" }
+icon: FaMemory
+target: "@seelen/fancy-toolbar"
+plugin:
+  scopes: [Gpu]
+  template: |-
+    const main = gpus.reduce((best, gpu) => gpu.dedicatedMemoryTotal > best.dedicatedMemoryTotal ? gpu : best, gpus[0]);
+    const gb = 1024 * 1024 * 1024;
+    return [
+      Group({ content: "vram", style: { color: "var(--color-gray-500)" } }),
+      Group({ content: (main.dedicatedMemoryUsed / gb).toFixed(1) + "/" + (main.dedicatedMemoryTotal / gb).toFixed(0) + "G", style: { color: "var(--d-pink)", fontWeight: 600, padding: "0 0 0 1ch" } }),
+    ];
+  tooltip: |-
+    const main = gpus.reduce((best, gpu) => gpu.dedicatedMemoryTotal > best.dedicatedMemoryTotal ? gpu : best, gpus[0]);
+    return "VRAM " + main.name;

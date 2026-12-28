@@ -1,0 +1,12 @@
+/* Light: the pale blue of the Descent wallpaper */
+:root {
+  color-scheme: light !important;
+  --d-violet: #6d4ae6; --d-blue: #2f62e0; --d-teal: #0b7f74; --d-on-teal: #fff; --d-pink: #c4357a; --d-amber: #a05f00;
+  --d-glass: rgb(240 243 255 / 0.8); --d-tile: rgb(70 90 200 / 0.09); --d-tile-hover: rgb(70 90 200 / 0.2);
+  --d-line: rgb(80 95 210 / 0.26); --d-glow: rgb(109 74 230 / 0.35); --d-shadow: rgb(50 65 150 / 0.28);
+  --color-gray-25: #ffffff !important; --color-gray-50: #f3f5ff !important; --color-gray-75: #e6eaff !important;
+  --color-gray-100: #d9dffb !important; --color-gray-200: #bfc8f0 !important; --color-gray-300: #9fabe0 !important;
+  --color-gray-400: #6f7cbe !important; --color-gray-500: #55629f !important; --color-gray-600: #465290 !important;
+  --color-gray-700: #39447a !important; --color-gray-800: #283160 !important; --color-gray-900: #171e45 !important;
+  --slu-std-ui-color: #6d4ae6 !important; --slu-std-ui-hover-color: #5634c9 !important; --slu-std-ui-fg-color: #ffffff !important;
+}

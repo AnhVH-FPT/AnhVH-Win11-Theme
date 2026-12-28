@@ -1,0 +1,2 @@
+.task-switcher { background: var(--d-glass); border: 1px solid var(--d-line); }
+.task-switcher .task-title { font-family: var(--d-code); font-weight: 400; }

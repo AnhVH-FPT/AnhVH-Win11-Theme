@@ -1,0 +1,6 @@
+{
+  "town": { "name": "Hà Nội", "lat": 21.0285, "lon": 105.8542 },
+  "byClock": false,
+  "dayStarts": 7,
+  "nightStarts": 19
+}

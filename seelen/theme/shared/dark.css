@@ -1,0 +1,12 @@
+/* Dark: the night blue of the Descent wallpaper */
+:root {
+  color-scheme: dark !important;
+  --d-violet: #a78bfa; --d-blue: #7aa2ff; --d-teal: #5eead4; --d-pink: #f58ab8; --d-amber: #f6c177;
+  --d-glass: rgb(17 23 52 / 0.74); --d-tile: rgb(150 165 255 / 0.09); --d-tile-hover: rgb(150 165 255 / 0.2);
+  --d-line: rgb(140 155 255 / 0.2); --d-glow: rgb(124 108 246 / 0.55); --d-shadow: rgb(3 6 22 / 0.55);
+  --color-gray-25: #0a0f24 !important; --color-gray-50: #0f1530 !important; --color-gray-75: #151c3c !important;
+  --color-gray-100: #1a2247 !important; --color-gray-200: #28315c !important; --color-gray-300: #3a4474 !important;
+  --color-gray-400: #5a66a0 !important; --color-gray-500: #7d89c0 !important; --color-gray-600: #98a3d4 !important;
+  --color-gray-700: #b4bde6 !important; --color-gray-800: #ced5f4 !important; --color-gray-900: #e6eaff !important;
+  --slu-std-ui-color: #a78bfa !important; --slu-std-ui-hover-color: #c4b5fd !important; --slu-std-ui-fg-color: #0f1530 !important;
+}

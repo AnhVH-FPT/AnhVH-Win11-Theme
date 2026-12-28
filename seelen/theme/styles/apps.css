@@ -1,0 +1,4 @@
+.apps-menu { background: linear-gradient(160deg, var(--color-gray-75), var(--color-gray-25)); border: 1px solid var(--d-line); }
+.apps-menu-header input { font-family: var(--d-code); }
+.app .app-icon:not([data-shape="square"]), .folder .folder-grid { background: var(--d-tile); box-shadow: none; }
+.app .app-name, .folder .folder-name { font-weight: 500; }

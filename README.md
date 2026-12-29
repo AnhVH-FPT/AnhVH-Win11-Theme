@@ -1,257 +1,358 @@
 # AnhVH-Win11-Theme
 
-Bộ giao diện Windows 11 cho người làm AI và lập trình: thanh trên, dock và widget theo phong cách "kính xanh đêm", kèm **15 bộ hình nền** về AI và khoa học máy tính. Mỗi bộ có bản **tối và sáng**, **động và tĩnh 4K**.
+**English** | [Tiếng Việt](README.vi.md)
 
-Chạy trên [Seelen UI](https://github.com/eythaann/Seelen-UI) (thanh, dock, widget) và [Lively Wallpaper](https://github.com/rocksdanister/lively) (hình nền động).
+A Windows 11 desktop for people who write code and do AI research: a top bar, a dock and desktop panels in a "deep blue glass" style, with **15 animated wallpapers** about AI and computer science. Every wallpaper comes **dark and light**, **moving and as a 4K still**.
 
-![15 bộ hình nền, nửa trái bản tối, nửa phải bản sáng](docs/wallpapers.jpg)
+It runs on [Seelen UI](https://github.com/eythaann/Seelen-UI) (bar, dock, panels) and [Lively Wallpaper](https://github.com/rocksdanister/lively) (moving wallpapers).
 
-> **English:** a Windows 11 theme for Seelen UI + Lively Wallpaper with 15 animated computer-science wallpapers (dark/light, moving/still). The interface is in Vietnamese. Quick start: clone, then run `powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -City "Your town"`. Undo with `uninstall.ps1`. Or open the folder in Claude Code and say "install this theme": [CLAUDE.md](CLAUDE.md) tells it how.
+![The 15 wallpapers: dark on the left half, light on the right half](docs/wallpapers.jpg)
 
-## Mục lục
+> **The interface is in Vietnamese.** This guide gives the meaning of the words you will see on the screen.
 
-- [Có gì trong bộ này](#có-gì-trong-bộ-này)
-- [Yêu cầu](#yêu-cầu)
-- [Cài bằng Claude Code](#cài-bằng-claude-code)
-- [Cài thủ công](#cài-thủ-công)
-- [Sử dụng](#sử-dụng)
-- [Tùy chỉnh](#tùy-chỉnh)
-- [Cập nhật và gỡ](#cập-nhật-và-gỡ)
-- [Xử lý sự cố](#xử-lý-sự-cố)
-- [Bộ cài thay đổi gì trên máy](#bộ-cài-thay-đổi-gì-trên-máy)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [Giấy phép](#giấy-phép)
+## Contents
 
-## Có gì trong bộ này
+- [What you get](#what-you-get)
+- [Before you start](#before-you-start)
+- [Install, step by step](#install-step-by-step)
+- [Install with Claude Code](#install-with-claude-code)
+- [Install options](#install-options)
+- [Using it](#using-it)
+- [Make it your own](#make-it-your-own)
+- [Update, move, uninstall](#update-move-uninstall)
+- [Troubleshooting](#troubleshooting)
+- [What the installer changes](#what-the-installer-changes)
+- [Privacy](#privacy)
+- [Folders](#folders)
+- [Credits and license](#credits-and-license)
 
-| Phần | Nội dung |
+## What you get
+
+![Bar and panels, with sample data](docs/panels.jpg)
+
+| Part | What it does |
 |---|---|
-| **Thanh trên** | Dấu nhắc lệnh, cửa sổ đang dùng, lịch, đường tải GPU, GPU, VRAM, CPU, RAM. Tự nhường chỗ khi có cửa sổ che |
-| **Dock** | Viền chuyển màu, trình phát nhạc co giãn, nút mở thêm hàng khi nhiều ứng dụng, nút đổi hình nền, đồng hồ và ngày tháng |
-| **Widget trên desktop** | Biểu tượng khay hệ thống, thời tiết 24 giờ và các ngày tới, 5 phiên Claude Code gần nhất kèm tiến độ |
-| **Hình nền** | 15 bộ, chọn trong một bảng mở từ dock |
-| **Nút sáng/tối** | Mặt trăng hoặc mặt trời trong khay, đổi cả hình nền lẫn theme bằng một lần bấm |
+| **Top bar** | Active window and calendar. On the right, one row of quick buttons (snip, terminal, Downloads, Task Manager, calculator, network, sound, power) and one row of figures: GPU, VRAM, CPU, RAM, network and disk speed |
+| **Top 5 programs** | Click the GPU, VRAM, CPU or RAM figure to see the five programs that use most of it |
+| **Dock** | Media player, a button for programs that do not fit, the "Chỉnh sửa giao diện" (customize) button, clock and date |
+| **Weather** | The next 24 hours and the coming days for your town |
+| **Research panel** | For each research project: the phase, the latest result, the next step and what waits for your decision. Finished studies are listed below. See [docs/research-panel.md](docs/research-panel.md) |
+| **Claude Code panel** | Your five newest Claude Desktop sessions (Code tab) with their progress. Click one to open it |
+| **Notes** | Your three newest notes from Windows Sticky Notes |
+| **Wallpapers** | 15 sets, chosen in a window that opens from the dock |
 
-![Bảng chọn hình nền](docs/chooser.jpg)
+Panels with nothing to show stay hidden. When you plug in another screen, it gets the bar, the panels and the wallpaper too.
 
 <details>
-<summary><b>Danh sách 15 bộ hình nền</b></summary>
+<summary><b>The 15 wallpapers</b></summary>
 
-| Tên dùng trong lệnh | Tên trong bảng | Nội dung |
+| Name in commands | Name on the screen | What it shows |
 |---|---|---|
-| `Attention` | Mạng chú ý | Mô hình ngôn ngữ đoán từ tiếp theo |
-| `Bits` | Dòng bit | Sóng ánh sáng chạy qua các bit |
-| `Boundary` | Phân lớp | Mô hình học dần ranh giới giữa hai nhóm điểm |
-| `Circuit` | Mạch điện tử | Vi xử lý và dữ liệu chạy trên mạch |
-| `Code` | Dòng code | Trình soạn thảo tự viết thuật toán |
-| `Commits` | Nhánh Git | Các nhánh tách ra rồi nhập lại |
-| `Convolution` | Mạng CNN | Đọc chữ số viết tay, thấy từng bước trích đặc trưng |
-| `Descent` | Gradient descent | Các viên bi lăn xuống điểm thấp nhất |
-| `Diffusion` | Khuếch tán | Từ nhiễu thành hình |
-| `Embedding` | Không gian từ | Các cụm từ gần nghĩa trong không gian 3D |
-| `Fourier` | Vòng Fourier | Các vòng tròn quay vẽ ra ký hiệu toán |
-| `Network` | Mạng toàn cầu | Quả cầu lưới truyền dữ liệu |
-| `Neural` | Mạng nơ-ron | Tín hiệu truyền qua từng lớp |
-| `Pathfinder` | Tìm đường | Thuật toán A* trong mê cung |
-| `Sorting` | Sắp xếp | Các thuật toán sắp xếp trên vòng tròn |
+| `Attention` | Mạng chú ý | A language model guesses the next word |
+| `Bits` | Dòng bit | Waves of light run over bits |
+| `Boundary` | Phân lớp | A model learns the border between two groups of points |
+| `Circuit` | Mạch điện tử | A processor and data on its circuits |
+| `Code` | Dòng code | An editor that writes algorithms by itself |
+| `Commits` | Nhánh Git | Branches split and merge again |
+| `Convolution` | Mạng CNN | A CNN reads handwritten digits, layer by layer |
+| `Descent` | Gradient descent | Balls roll down to the lowest point |
+| `Diffusion` | Khuếch tán | Noise becomes a shape |
+| `Embedding` | Không gian từ | Clusters of related words in 3D |
+| `Fourier` | Vòng Fourier | Turning circles draw mathematical symbols |
+| `Network` | Mạng toàn cầu | A globe that passes data around |
+| `Neural` | Mạng nơ-ron | Signals run through the layers |
+| `Pathfinder` | Tìm đường | A* finds its way through a maze |
+| `Sorting` | Sắp xếp | Sorting algorithms on a circle |
 
 </details>
 
-## Yêu cầu
+## Before you start
 
-| Cần có | Ghi chú |
+| You need | Notes |
 |---|---|
-| Windows 11 64-bit | Làm và dùng thử trên bản Insider, build 26300 |
-| [Seelen UI](https://github.com/eythaann/Seelen-UI) | Bản **2.9.0** từ Microsoft Store hoặc winget. Bản khác có thể lệch giao diện |
-| [Lively Wallpaper](https://github.com/rocksdanister/lively) | Bản **2.2.1** từ winget hoặc GitHub, **không dùng bản Microsoft Store**. Không có Lively thì chỉ dùng được hình tĩnh |
-| Windows PowerShell 5.1 và .NET Framework 4.8 | Có sẵn trong Windows 11 |
+| Windows 11, 64-bit | Made and used on an Insider build (26300) |
+| [Seelen UI](https://github.com/eythaann/Seelen-UI) **2.9.0** | From the Microsoft Store or winget. Other versions may look different |
+| [Lively Wallpaper](https://github.com/rocksdanister/lively) **2.2.1** | From winget or GitHub, **not from the Microsoft Store**. Without Lively you only get still wallpapers |
+| Windows PowerShell 5.1 and .NET Framework 4.8 | Already part of Windows 11 |
+| Optional: Git, Claude Desktop, Microsoft Sticky Notes, Microsoft Edge | Git to download and update; Claude and Sticky Notes for their panels; Edge draws a matching still picture for each screen |
 
-Hình nền động dùng thêm VRAM và RAM: trên máy làm theme, với hai màn hình là khoảng 575 MB VRAM và 280 MB RAM. Hình tĩnh không tốn thêm.
+- You do not need administrator rights, unless the Lively installer asks for them.
+- There is no `.exe` in this repository. Three small programs are built on your computer from the source in `tools/`, with the C# compiler that comes with Windows.
+- Moving wallpapers use memory: on the computer this was made on, about 575 MB VRAM and 280 MB RAM with two screens. Still wallpapers use none.
 
-Repo không kèm file `.exe`. Ba chương trình nhỏ được biên dịch từ mã nguồn trong `tools/` ngay trên máy bạn, bằng trình biên dịch C# có sẵn của Windows. Không cần quyền quản trị, trừ khi bộ cài của Lively hỏi.
+## Install, step by step
 
-## Cài bằng Claude Code
+### Step 1. Put the theme where it can stay
 
-1. Tải repo về một chỗ **cố định**, vì theme chạy thẳng từ thư mục này:
+The theme runs from its own folder, so do not leave it in Downloads. Open **PowerShell** (Start menu, type `powershell`) and run these lines one by one. You can use another folder than `C:\Themes`.
 
-   ```powershell
-   git clone https://github.com/<tài-khoản>/AnhVH-Win11-Theme.git
-   cd AnhVH-Win11-Theme
-   claude
-   ```
+```powershell
+mkdir C:\Themes
+```
 
-2. Nói với Claude, ví dụ:
+```powershell
+cd C:\Themes
+```
 
-   > Cài theme này cho tôi, thời tiết ở Đà Nẵng, hình nền CNN bản động, nền tối.
+```powershell
+git clone https://github.com/AnhVH-FPT/AnhVH-Win11-Theme.git
+```
 
-Claude đọc [CLAUDE.md](CLAUDE.md) để biết cách kiểm tra máy, hỏi bạn trước khi cài thêm phần mềm, cài và kiểm tra lại. Sau này bạn cũng có thể nhờ những việc như:
+```powershell
+cd AnhVH-Win11-Theme
+```
 
-- "Đổi sang hình nền Fourier, bản tĩnh"
-- "Dock bị mất trên màn hình thứ hai, sửa giúp tôi"
-- "Làm hình nền CNN chạy chậm hơn"
-- "Gỡ theme và trả lại như cũ"
+No Git? On the GitHub page choose **Code → Download ZIP**, unpack it to `C:\Themes\AnhVH-Win11-Theme`, then run the last line from `C:\Themes`.
 
-> **Dùng Claude Code trong ứng dụng Claude trên máy tính (tab Code):** lệnh cài nên chạy trong **bảng Terminal** của ứng dụng hoặc một cửa sổ PowerShell riêng. Lệnh do Claude tự chạy ngầm trong ứng dụng có thể ghi vào bản sao registry riêng của ứng dụng, nên Windows không thấy thay đổi.
+### Step 2. Install the two apps
 
-## Cài thủ công
-
-**Bước 1.** Tải repo (`git clone` như trên, hoặc **Code → Download ZIP** rồi giải nén) vào một chỗ cố định, ví dụ `D:\Themes\AnhVH-Win11-Theme`.
-
-**Bước 2.** Cài hai ứng dụng nền, nếu chưa có:
+Skip an app that you already have.
 
 ```powershell
 winget install --id Seelen.SeelenUI -e
+```
+
+```powershell
 winget install --id rocksdanister.LivelyWallpaper -e
 ```
 
-**Bước 3.** Mở **Seelen UI** và **Lively** mỗi ứng dụng một lần, làm xong các bước chào mừng, và để cả hai khởi động cùng Windows.
+### Step 3. Open both apps once
 
-**Bước 4.** Mở PowerShell trong thư mục repo và chạy:
+1. Open **Seelen UI** from the Start menu and finish its welcome steps.
+2. Open **Lively Wallpaper** and finish its welcome steps.
+3. In the settings of both, keep the option to start with Windows switched on.
+
+The installer needs this, because the apps write their settings only after the first start.
+
+### Step 4. Check your computer
+
+This changes nothing. It lists what is there (`[ok]`) and what is missing (`[missing]`, with the way to fix it).
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -City "Đà Nẵng"
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Check
 ```
 
-Cũng có thể bấm đúp `install.cmd` để cài với lựa chọn mặc định. Seelen UI sẽ đóng rồi mở lại, màn hình đổi trong khoảng một phút.
+Before the first install these lines are normally `[missing]`: *programs built*, *theme in Seelen UI*, *starts after signing in*. The installer takes care of them.
 
-**Bước 5.** Lần đầu, Seelen có thể hỏi có cho widget **Descent** mở thư mục và chạy chương trình không. Đồng ý thì bấm vào phiên Claude Code trên widget mới mở được.
+### Step 5. Install
 
-### Các tùy chọn khi cài
+Write your own town. The name is looked up once to find the weather.
 
-| Tùy chọn | Tác dụng |
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -City "London"
+```
+
+Seelen UI closes and opens again, and the screen changes for about a minute. At the end you see the same list as in step 4, now all `[ok]`.
+
+You can also double-click `install.cmd`. It installs with the default choices (weather for Hà Nội, wallpaper Descent, dark).
+
+### Step 6. Allow the panels to open things
+
+The first time, Seelen UI may ask whether a **Descent** widget may open files or start programs. Allow it: the panels need this to open a Claude session, a folder or a note.
+
+### Step 7. Optional extras
+
+Lift the desktop icons so that the dock does not cover them (this switches "Auto arrange icons" off):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Icons
+```
+
+Put the Descent picture on the lock screen:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -LockScreen
+```
+
+You can run `install.ps1` as often as you like. It keeps your wallpaper, your town and the first backup.
+
+## Install with Claude Code
+
+Do step 1 above, then start Claude Code in the folder:
+
+```powershell
+claude
+```
+
+Tell it what you want, for example:
+
+> Install this theme for me. Weather for Da Nang, the CNN wallpaper, moving, dark.
+
+Claude reads [CLAUDE.md](CLAUDE.md), which tells it how to check the computer, ask you before it installs software, install the theme and check the result. Later you can ask for things like:
+
+- "Change to the Fourier wallpaper, still"
+- "The dock is missing on my second screen, fix it"
+- "Make the CNN wallpaper slower"
+- "Remove the theme and put everything back"
+
+> **Claude desktop app (Code tab):** run the install command in the app's **Terminal** panel or in your own PowerShell window. Commands that Claude runs in the background of the app may write to a private copy of the registry, and Windows would not see the changes.
+
+## Install options
+
+| Option | What it does |
 |---|---|
-| `-Check` | Chỉ báo máy đang có gì, thiếu gì. Không thay đổi gì |
-| `-InstallApps` | Tự cài Seelen UI và Lively bằng winget nếu thiếu |
-| `-City "Huế"` | Nơi xem thời tiết. Mặc định là Hà Nội |
-| `-Wallpaper Neural` | Hình nền ban đầu. Mặc định là `Descent` |
-| `-Kind still` | Hình tĩnh. Mặc định là `moving` (động) |
-| `-Mode light` | Bản sáng. Mặc định là `dark` |
-| `-Icons` | Xếp lại icon desktop để không bị dock che (tắt "Auto arrange icons") |
-| `-LockScreen` | Đặt hình Descent cho màn hình khóa |
-| `-NoAutostart` | Không tạo tác vụ chạy sau khi đăng nhập |
+| `-Check` | Only reports what is there and what is missing |
+| `-InstallApps` | Installs Seelen UI and Lively with winget if they are missing. This accepts their license terms |
+| `-City "London"` | Town for the weather. Default: Hà Nội |
+| `-Wallpaper Neural` | First wallpaper. Default: `Descent` |
+| `-Kind still` | Still picture. Default: `moving` |
+| `-Mode light` | Light version. Default: `dark` |
+| `-Icons` | Lays the desktop icons out above the dock |
+| `-LockScreen` | Puts the Descent picture on the lock screen |
+| `-NoAutostart` | Creates no task that runs after signing in |
 
-Ví dụ, cài tất cả trong một lệnh:
+Several at once:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -City "Cần Thơ" -Wallpaper Convolution -Icons
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -City "London" -Wallpaper Convolution -Icons
 ```
 
-Nếu Seelen vừa được cài lần đầu, lệnh sẽ dừng lại để bạn làm xong bước chào mừng của Seelen, sau đó chạy lại đúng lệnh đó.
+If Seelen UI was installed only now, the command stops so that you can finish its welcome steps. Then run the same command again.
 
-## Sử dụng
+## Using it
 
-### Đổi hình nền
+### The customize window
 
-Bấm **nút có hình trăng và mặt trời** trên dock. Trong bảng hiện ra, chọn một bộ, rồi chọn **Động/Tĩnh** và **Tối/Sáng**. Đóng bảng bằng nút **✕**, phím **Esc** hoặc bấm ra ngoài. Nên chọn **Tĩnh** khi chạy code nặng trên GPU.
+![The window "Chỉnh sửa giao diện"](docs/chooser.jpg)
 
-Dùng lệnh cũng được:
+Click the **moon and sun picture** on the dock to open "Chỉnh sửa giao diện". Click a wallpaper to use it. The switches at the top:
+
+| On the screen | Meaning |
+|---|---|
+| **icon**: Bật / Tắt | Show / hide the desktop icons. The dock stays. Shown again, the icons go back to their places |
+| **hiệu ứng**: Bật / Tắt | Effects on / off. Off closes Seelen UI, the moving wallpaper and the small programs, to leave the computer to a game |
+| **Động / Tĩnh** | Moving / still wallpaper. Choose still while the graphics card has heavy work |
+| **Tối / Sáng** | Dark / light |
+
+Close it with **✕**, **Esc** or a click outside.
+
+With the effects off, the dock is gone too. To switch them on again, open `tools\chooser\theme-chooser.exe` and choose Bật, sign in to Windows again, or run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\effects.ps1 -On
+```
+
+### Everyday
+
+| You want to | Do this |
+|---|---|
+| See the dock over a full window | Move the mouse to the bottom edge |
+| See programs that do not fit on the dock | Point at the **⌃** button. It shows only when needed |
+| Move a button on the dock | Drag it |
+| Open the calendar | Click the clock on the dock |
+| Change between dark and light quickly | Click the moon or sun among the tray icons on the desktop. The colors of your programs stay as they are |
+| See what slows the computer down | Click the GPU, VRAM, CPU or RAM figure |
+| Write a note | Click **+** in the notes panel. Click a note to open it in Sticky Notes |
+| See the details of a research project | Click it. A panel opens beside it |
+
+### By command
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Set Fourier -Kind still
 ```
 
-### Đổi sáng/tối
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
+```
 
-Bấm mặt trăng hoặc mặt trời ở đầu khối khay trên desktop. Nút này đổi hình nền, màu taskbar của Windows và theme. Màu của các ứng dụng giữ nguyên.
+## Make it your own
 
-### Dock và thanh trên
-
-| Muốn | Làm |
-|---|---|
-| Hiện dock khi đang mở ứng dụng toàn màn hình | Rê chuột xuống mép dưới |
-| Xem các ứng dụng không đủ chỗ | Rê vào nút **⌃** trên dock, nút này chỉ hiện khi cần |
-| Mở lịch | Bấm đồng hồ trên dock |
-| Đổi chỗ nút trên dock | Kéo thả |
-
-### Khối Claude Code
-
-Khối này hiện 5 phiên gần nhất của **Claude Desktop** (tab Code) với trạng thái và số bước đã xong. Bấm một dòng để mở phiên đó, bấm biểu tượng thư mục để mở thư mục dự án. Máy không có phiên nào thì khối tự ẩn.
-
-## Tùy chỉnh
-
-| Muốn đổi | Sửa ở đâu | Sau đó chạy |
+| To change | Edit | Then run |
 |---|---|---|
-| Nơi xem thời tiết | `install.ps1 -City "..."`, hoặc `town` trong `config.json` | `install.ps1` |
-| Tự đổi sáng/tối theo giờ | `"byClock": true`, `dayStarts`, `nightStarts` trong `config.json` | `install.ps1` |
-| Màu theme | `seelen/theme/shared/dark.css`, `light.css` | `tools\theme.ps1` |
-| Hình dáng dock, thanh | `seelen/theme/styles/` | `tools\theme.ps1` |
-| Cỡ dock, khoảng cách icon | Cài đặt của Seelen UI, hoặc cuối file `tools/theme.ps1` | `install.ps1` |
-| Mục trên thanh | `seelen/toolbar.yml` | `install.ps1` |
-| Cỡ icon desktop | `tools\icons.ps1 -Size 32 -Space 76` | |
+| Town for the weather | `install.ps1 -City "..."`, or `town` in `config.json` | `install.ps1` |
+| Dark and light by the clock | `"byClock": true`, `dayStarts`, `nightStarts` in `config.json` | `install.ps1` |
+| Colors | `seelen/theme/shared/dark.css`, `light.css` | `tools\theme.ps1` |
+| Shape of dock and bar | `seelen/theme/styles/` | `tools\theme.ps1` |
+| Items on the bar | `seelen/toolbar.yml` | `install.ps1` |
+| Size of the dock | The settings of Seelen UI, or the end of `tools/theme.ps1` | `install.ps1` |
+| Size of the desktop icons | `tools\icons.ps1 -Size 32 -Space 76` | |
+| Projects in the research panel | [docs/research-panel.md](docs/research-panel.md) | nothing, it reads the files by itself |
 
-**Sửa hoặc thêm hình nền** (cần [Node.js](https://nodejs.org)): mọi cảnh nằm trong `wallpapers/src/scenes.js`. Sửa xong, chạy `node wallpapers/src/build.js`, rồi chọn lại hình trong bảng. Ở cảnh `convolution` và `descent`, tăng số `SLOW` thì hình chạy chậm hơn. Bộ mới cần đủ hai thư mục `wallpapers/moving/<Tên> dark` và `<Tên> light` (kèm `thumbnail.jpg`), cùng hai ảnh `.jpg` trùng tên trong `wallpapers/still`.
+**Change or add a wallpaper** (needs [Node.js](https://nodejs.org)): every scene is in `wallpapers/src/scenes.js`. After a change run `node wallpapers/src/build.js` and choose the wallpaper again. In the scenes `convolution` and `descent` a larger `SLOW` makes the picture slower. A new set needs the folders `wallpapers/moving/<Name> dark` and `<Name> light`, each with `thumbnail.jpg`, and two `.jpg` pictures of the same names in `wallpapers/still`.
 
-## Cập nhật và gỡ
+## Update, move, uninstall
 
-Cập nhật:
+**Update.** In the folder of the theme:
 
 ```powershell
 git pull
+```
+
+```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Gỡ và trả lại như trước khi cài:
+**Uninstall.** This puts back the settings from before the first install:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
 ```
 
-Gỡ xong mới xóa thư mục. Lưu ý:
+Delete the folder only after that. Please note:
 
-- Cài đặt Seelen bạn tự đổi **sau khi** cài theme cũng quay về bản cũ. Danh sách ứng dụng trên dock được giữ.
-- Seelen UI và Lively không bị gỡ.
-- Hình nền cũ chỉ trả lại được nếu file ảnh còn ở chỗ cũ.
+- Settings that you changed in Seelen UI **after** installing the theme go back too. The programs on your dock stay.
+- Seelen UI and Lively stay installed.
+- The old wallpaper comes back only if its picture is still where it was.
 
-**Muốn chuyển thư mục đi chỗ khác:** chạy `uninstall.ps1`, chuyển thư mục, rồi cài lại.
+**Move the folder.** Uninstall, move the folder, then install again.
 
-## Xử lý sự cố
+## Troubleshooting
 
-Bắt đầu bằng `install.ps1 -Check`, sau đó xem các file log trong `state\`.
+Start with `install.ps1 -Check`, then look at the log files in `state\`. Scripts in `tools\` are run like this: `powershell -NoProfile -ExecutionPolicy Bypass -File tools\<name>.ps1`.
 
-| Hiện tượng | Cách xử lý |
+| Problem | What to do |
 |---|---|
-| "running scripts is disabled" | Dùng đúng lệnh có `-ExecutionPolicy Bypass`, hoặc bấm đúp `install.cmd` |
-| Đổi hình không được | Xem `state\switch.log`. Mở Lively rồi thử lại |
-| Một màn hình không có hình nền | Chạy `tools\switch.ps1 -Mode check` |
-| Mất dock hoặc thanh sau khi máy ngủ | Theme tự mở lại Seelen sau khoảng 20 giây. Muốn làm ngay: `tools\reopen-seelen.ps1` |
-| Nút hình nền trên dock không mở gì | Thư mục đã bị chuyển chỗ hoặc phần mềm diệt virus chặn `theme-chooser.exe`. Chạy lại `install.ps1` |
-| Không thấy nút trăng/mặt trời | Có thể bạn đã chọn "Tắt nút này". Chạy lại `install.ps1` |
-| Icon desktop nằm sau dock | Chạy `tools\icons.ps1`. Hoàn tác bằng `tools\icons.ps1 -Undo` |
-| Thời tiết không hiện | Cần mạng tới `api.open-meteo.com` |
+| "running scripts is disabled" | Use the full command with `-ExecutionPolicy Bypass`, or double-click `install.cmd` |
+| "Seelen UI has not been set up yet" | Finish the welcome steps of Seelen UI, then run the same command again |
+| The wallpaper does not change | Look at `state\switch.log`. Open Lively and try again |
+| One screen has no wallpaper | Wait a quarter of a minute after plugging it in, then run `tools\switch.ps1 -Mode check` |
+| Dock or bar is missing after sleep | The theme opens Seelen UI again after about 20 seconds. To do it at once: `tools\reopen-seelen.ps1` |
+| The customize button does nothing | The folder was moved, or an antivirus program blocked `theme-chooser.exe`. Run `install.ps1` again |
+| The dock is gone and Windows shows its own taskbar | The effects are off. Run `tools\effects.ps1 -On` |
+| No moon or sun among the tray icons | It may have been switched off in its menu ("Tắt nút này"). Run `install.ps1` again |
+| Desktop icons lie behind the dock | Run `tools\icons.ps1`. Undo it with `tools\icons.ps1 -Undo` |
+| No weather | The computer needs to reach `api.open-meteo.com` |
+| A panel is missing | It has nothing to show: no Claude Desktop session, no note, or no research project with a roadmap |
 
-Các lệnh `tools\*.ps1` ở trên chạy theo dạng `powershell -NoProfile -ExecutionPolicy Bypass -File tools\<tên>.ps1`.
+## What the installer changes
 
-## Bộ cài thay đổi gì trên máy
-
-| Nơi | Thay đổi |
+| Where | What |
 |---|---|
-| `%APPDATA%\com.seelen.seelen-ui` | Thêm theme, plugin và widget `descent-*`; đổi `settings.json`, bố cục thanh; thêm 3 nút vào dock. Bản cũ được lưu trong `state\backup` |
-| Thư viện của Lively | Thêm bản sao của những hình bạn đã chọn, tên `cs-*` |
-| Registry của người dùng | Màu taskbar sáng/tối (`SystemUsesLightTheme`) và hình nền Windows |
-| Task Scheduler | Tác vụ `AnhVH-Win11-Theme`, chạy sau khi đăng nhập và mở khóa |
-| Chỉ khi chọn `-Icons`, `-LockScreen` | Cách xếp icon desktop, hình màn hình khóa |
+| `%APPDATA%\com.seelen.seelen-ui` | Adds the theme, plugins and widgets named `descent-*`, changes `settings.json` and the layout of the bar, adds three buttons to the dock. The old files are kept in `state\backup` |
+| Library of Lively | Copies of the wallpapers you choose, named `cs-*` |
+| Your user registry | Dark or light taskbar (`SystemUsesLightTheme`) and the Windows wallpaper |
+| Task Scheduler | A task `AnhVH-Win11-Theme` that runs after signing in and unlocking |
+| Only with `-Icons` or `-LockScreen` | Layout of the desktop icons, picture of the lock screen |
 
-**Quyền riêng tư:** thời tiết gửi tọa độ của nơi bạn chọn tới [Open-Meteo](https://open-meteo.com), và `-City` gửi tên nơi đó để tra tọa độ. Khối Claude Code đọc danh sách phiên và nhật ký phiên trên máy, rồi ghi tên phiên, thư mục, trạng thái, bước đang làm và số bước vào một file trong thư mục của Seelen. Theme không gửi các dữ liệu này đi đâu và không sửa cài đặt Claude Code.
+## Privacy
 
-## Cấu trúc thư mục
+- The theme sends nothing about you anywhere, except for the weather: the coordinates of your town go to [Open-Meteo](https://open-meteo.com), and `-City` sends the name of the town once to look it up.
+- The Claude Code panel reads the list and the logs of your sessions on this computer. Titles, folders, states and steps are written to a file in the data folder of Seelen UI.
+- The notes panel only reads the Sticky Notes database. The beginning of your three newest notes is written to the same data folder.
+- The research panel only reads the files of your projects.
+- The settings of Claude Code are not changed.
+
+These texts are visible on your desktop. Keep that in mind when you share your screen.
+
+## Folders
 
 ```
-install.ps1, uninstall.ps1    cài và gỡ (file .cmd để bấm đúp)
-config.json                   nơi xem thời tiết, đổi sáng/tối theo giờ
-CLAUDE.md                     hướng dẫn cho Claude Code
-seelen/                       theme, plugin, widget và bố cục thanh cho Seelen UI
-wallpapers/moving, still      hình động (HTML) và hình tĩnh 4K
-wallpapers/src                mã nguồn hình nền
-tools/switch.ps1              đổi hình nền, sáng/tối
-tools/theme.ps1               đưa theme vào Seelen UI
-tools/chooser, button, panel  mã nguồn bảng chọn, nút sáng/tối, khối Claude Code
-state/                        tạo khi cài: bản lưu, lựa chọn, log (không đưa lên git)
+install.ps1, uninstall.ps1    install and uninstall (.cmd files to double-click)
+config.json                   town for the weather, dark and light by the clock
+CLAUDE.md                     guide for Claude Code
+docs/research-panel.md        the files that the research panel reads
+seelen/                       theme, plugins, widgets and bar layout for Seelen UI
+wallpapers/moving, still      moving wallpapers (HTML) and 4K stills
+wallpapers/src                source of the wallpapers
+tools/switch.ps1              changes the wallpaper, dark and light
+tools/effects.ps1             effects off and on
+tools/theme.ps1               puts the theme into Seelen UI
+tools/chooser, button, panel  source of the three small programs
+state/                        made on your computer: backup, choices, logs (not in Git)
 ```
 
-## Ghi công
+## Credits and license
 
-Theme dựa trên [Seelen UI](https://github.com/eythaann/Seelen-UI), [Lively Wallpaper](https://github.com/rocksdanister/lively) và dữ liệu thời tiết của [Open-Meteo](https://open-meteo.com). Đây là dự án cá nhân, không thuộc về các dự án trên, Microsoft hay Anthropic.
+Built on [Seelen UI](https://github.com/eythaann/Seelen-UI), [Lively Wallpaper](https://github.com/rocksdanister/lively) and weather data from [Open-Meteo](https://open-meteo.com). This is a personal project. It is not part of those projects, Microsoft or Anthropic.
 
-## Giấy phép
-
-Phát hành theo giấy phép [MIT](LICENSE). Seelen UI và Lively Wallpaper có giấy phép riêng và không nằm trong repo này.
+Released under the [MIT license](LICENSE). Seelen UI and Lively Wallpaper have their own licenses and are not included here.

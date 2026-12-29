@@ -1,8 +1,11 @@
 // Lists the newest sessions of Claude Desktop, and which of them are at work, in one small file for the Claude Code panel on the desktop
 // (seelen\widgets\descent-tray), with the steps of their last task list. Runs while Seelen UI does and ends by itself when that is gone.
 // watch.cs adds a look at whether Seelen still has its dock on every screen.
+// top.cs measures the programs that use most, while a panel for that is open.
+// notes.cs reads the newest notes of Windows Sticky Notes.
+// research.cs reads how far the research projects are.
 // It keeps no conversation text, touches no sign-in and sends nothing anywhere. Build: ..\build.ps1.
-//   --once file.json   writes the sessions there once and quits
+//   --once file.json   writes the sessions there once and quits;  --top file.json   the programs that use most;  --notes file.json   the notes;  --note what   opens Sticky Notes;  --research file.json   the research projects
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -27,7 +30,7 @@ static class Program {
   static object Get(object o, string k) { var d = o as Dictionary<string, object>; object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
   static string Str(object o, string k) { return Get(o, k) as string; }
   static double Num(object o, string k) { var v = Get(o, k); try { return v == null ? 0 : Convert.ToDouble(v, CultureInfo.InvariantCulture); } catch { return 0; } }
-  static object Parse(string path) {
+  public static object Parse(string path) {
     using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(f, Encoding.UTF8)) return Json.DeserializeObject(r.ReadToEnd());
   }
   static void Note(Exception x) { try { File.WriteAllText(Path.Combine(Here, @"..\..\state\panel-error.log"), DateTime.Now + "  " + x); } catch { } }
@@ -121,17 +124,19 @@ static class Program {
   }
   static IEnumerable<object> Many(object o) { return o as object[] ?? new object[0]; }
 
+  // Sessions at work, with the step they are on; for the research panel.
+  public static Dictionary<string, string> Live = new Dictionary<string, string>();
   static string Figures() {
-    ReadDesktop(); var running = Running(); var now = (DateTime.UtcNow - Epoch).TotalMilliseconds;
+    var busy = new Dictionary<string, string>(); ReadDesktop(); var running = Running(); var now = (DateTime.UtcNow - Epoch).TotalMilliseconds;
     var sessions = desk.Values.Where(k => k.Id != null && !k.Archived).OrderByDescending(k => k.At).Take(5).Select(k => {
       string says; running.TryGetValue(k.Id, out says);
       var state = says == "busy" ? "busy" : !string.IsNullOrEmpty(says) && says != "idle" ? "asks" : now - k.At < 4 * 3600000 ? "yours" : "old";
       Work w = null; try { w = Steps(k.Cli); } catch (IOException) { } catch (UnauthorizedAccessException) { }
       var live = state == "busy" || state == "asks"; var steps = w == null || (live && w.Over) ? new List<Step>() : w.Steps;
       // The step under way when the answer ended counts as done, as the app has it; so do all when it calls the work completed.
-      var done = steps.Count(x => x.State == 2 || (!live && (x.State == 1 || k.Done))); var on = live ? steps.FirstOrDefault(x => x.State == 1) : null;
+      var done = steps.Count(x => x.State == 2 || (!live && (x.State == 1 || k.Done))); var on = live ? steps.FirstOrDefault(x => x.State == 1) : null; if (live) busy[k.Id] = on == null ? "" : on.Text;
       return new { done, steps = steps.Count, step = on == null ? null : on.Text, says = live ? null : k.Says, waits = !live && k.Waits, id = k.Id, title = k.Title ?? "Phiên chưa đặt tên", path = k.Folder, state, at = (long)k.At };
-    }).ToList();
+    }).ToList(); Live = busy;
     return Json.Serialize(new { version = 4, at = (long)now, sessions });
   }
   static void Write(string path, string text) {
@@ -143,13 +148,20 @@ static class Program {
   static bool Seelen() { var p = Process.GetProcessesByName("seelen-ui"); foreach (var x in p) x.Dispose(); return p.Length > 0; }
   static int Main(string[] a) {
     if (a.Length == 2 && a[0] == "--once") { Write(Path.GetFullPath(a[1]), Figures()); return 0; }
+    if (a.Length == 2 && a[0] == "--top") { Write(Path.GetFullPath(a[1]), Top.Once()); return 0; }
+    if (a.Length == 2 && a[0] == "--notes") { Write(Path.GetFullPath(a[1]), Notes.Figures()); return 0; }
+    if (a.Length == 2 && a[0] == "--research") { Figures(); Write(Path.GetFullPath(a[1]), Research.Figures(desk.Values)); return 0; }
+    if (a.Length == 2 && a[0] == "--note") try { return Notes.Open(a[1]); } catch (Exception x) { Note(x); return 1; }
     bool first; using (new Mutex(true, "anhvh-theme-panel", out first)) {
       if (!first) return 0;
       try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
       var path = Dir(Environment.SpecialFolder.ApplicationData, @"com.seelen.seelen-ui\data\descent-claude\sessions.json"); var seen = DateTime.UtcNow;
+      new Thread(() => Top.Run(Path.Combine(Path.GetDirectoryName(path), "top.json"), Write, Note)) { IsBackground = true }.Start();
       while (true) {
         if (Seelen()) seen = DateTime.UtcNow; else if ((DateTime.UtcNow - seen).TotalSeconds > 60) return 0;
         try { Write(path, Figures()); } catch (Exception x) { Note(x); }
+        try { Research.Look(desk.Values, Path.Combine(Path.GetDirectoryName(path), "research.json"), Write); } catch (Exception x) { Note(x); }
+        try { Notes.Look(Path.Combine(Path.GetDirectoryName(path), "notes.json"), Write); } catch (Exception x) { Note(x); }
         try { Watch.Look(); } catch (Exception x) { Note(x); }
         Thread.Sleep(4000);
       }

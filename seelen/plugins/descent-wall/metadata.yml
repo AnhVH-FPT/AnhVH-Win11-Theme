@@ -1,7 +1,7 @@
 id: "@descent/wall"
 metadata:
-  displayName: "Descent: hình nền"
-  description: Nút trên dock mở bảng chọn hình nền (tools/chooser).
+  displayName: "Descent: chỉnh sửa giao diện"
+  description: Nút trên dock mở bảng chỉnh sửa giao diện, gồm hình nền, hiệu ứng và icon desktop (tools/chooser).
 icon: LuImage
 target: "@seelen/weg"
 plugin:
@@ -9,7 +9,7 @@ plugin:
   # its picture is in the theme (styles/dock.css)
   render: return
   tooltip: |-
-    return "Đổi hình nền"
+    return "Chỉnh sửa giao diện"
   # tools/theme.ps1 puts the real path in
   onClick: |-
     invoke(SeelenCommand.OpenFile, { path: "__CHOOSER__" })

@@ -1,0 +1,18 @@
+id: "@descent/disk"
+metadata: { displayName: "Descent: tốc độ ổ đĩa" }
+icon: BsDeviceHdd
+target: "@seelen/fancy-toolbar"
+plugin:
+  scopes: [Disk]
+  template: |-
+    const say = (v) => { const u = v >= 999.5e6 ? [1e9, "G"] : v >= 999.5e3 ? [1e6, "M"] : [1e3, "K"], n = v / u[0]; return n.toFixed(n < 9.95 && u[0] > 1e3 ? 1 : 0).replace(".", ",") + u[1]; };
+    const one = disks.reduce((sum, d) => sum + d.readBytes, 0), two = disks.reduce((sum, d) => sum + d.writtenBytes, 0);
+    const figure = (mark, v, ink) => Group({ content: mark + say(v), style: { color: ink, fontWeight: 600, minWidth: "5ch", textAlign: "right" } });
+    return [
+      Group({ content: "đĩa", style: { color: "var(--color-gray-500)", padding: "0 .7ch 0 0" } }),
+      figure("R", one, "var(--d-teal)"),
+      Group({ content: " ", style: { width: ".9ch" } }),
+      figure("W", two, "var(--d-violet)"),
+    ];
+  tooltip: |-
+    return "Ổ đĩa: R đọc, W ghi, mọi ổ cộng lại (byte mỗi giây)"

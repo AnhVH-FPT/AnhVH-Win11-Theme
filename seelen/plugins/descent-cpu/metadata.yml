@@ -11,3 +11,4 @@ plugin:
       Group({ content: used.toFixed(0) + "%", style: { color: "var(--d-blue)", fontWeight: 600, minWidth: "4ch", textAlign: "right" } }),
     ];
   tooltip: return cores[0].brand + "\n" + cores.length + " luồng"
+  onClickV2: trigger("@descent/top-cpu")

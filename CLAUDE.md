@@ -1,6 +1,6 @@
 # AnhVH-Win11-Theme: guide for Claude Code
 
-A Windows 11 theme: Seelen UI (bar, dock, widget) + Lively Wallpaper (moving wallpapers). It runs in place from this folder. README.md is the guide for people. Answer in the user's language (most write Vietnamese; the interface is Vietnamese).
+A Windows 11 theme: Seelen UI (bar, dock, widget) + Lively Wallpaper (moving wallpapers). It runs in place from this folder. README.md (English) and README.vi.md (Vietnamese) are the guides for people: change both together. Answer in the user's language (most write Vietnamese; the interface is Vietnamese).
 
 ## Installing for the user
 
@@ -31,7 +31,10 @@ A Windows 11 theme: Seelen UI (bar, dock, widget) + Lively Wallpaper (moving wal
 | Dark / light | `tools\switch.ps1 -Mode dark` |
 | A screen has no wallpaper | `tools\switch.ps1 -Mode check` |
 | Dock or bar gone | `tools\reopen-seelen.ps1` |
+| Effects off for a game / on again | `tools\effects.ps1 -Off` / `-On` (without either: says how things stand) |
+| Hide / show the desktop icons | run `tools\chooser\theme-chooser.exe --icons off` / `on` |
 | Icons behind the dock | `tools\icons.ps1` (`-Check` looks, `-Undo` goes back) |
+| Research panel empty, or a study to add | see `docs\research-panel.md` |
 | Weather elsewhere | `install.ps1 -City "Huế"` |
 | By the clock | `"byClock": true` in `config.json`, then `install.ps1` |
 | Remove all | `uninstall.ps1`; tell the user first that later changes to Seelen's settings go back too |
@@ -51,7 +54,9 @@ Names of the sets are the folders in `wallpapers\moving` without ` dark` / ` lig
 - `tools\common.ps1`: paths and helpers of all scripts. `config.json`: the user's choices. `state\` (not in git): backup, `wallpaper.txt` (set, kind), logs.
 - `tools\theme.ps1`: `-Mode` copies colours and CSS, which Seelen takes up at once. `-Setup` also deploys plugins, widget, `toolbar.yml`, dock buttons and settings, and restarts Seelen, since it reads those only at start. It fills in `__CHOOSER__` (plugin descent-wall) and the `const town` line (widget).
 - `tools\switch.ps1`: Windows wallpaper, taskbar colour, theme colours, then Lively (`setwp` per screen; `closewp` for still ones). Without parameters it is what the scheduled task runs.
-- `tools\build.ps1`: builds the three C# programs with the compiler of Windows (C# 5: no `?.`, no `$""`). `theme-panel.exe` writes `sessions.json` for the widget and reopens Seelen when a dock is missing after sleep.
+- `tools\build.ps1`: builds the three C# programs with the compiler of Windows (C# 5: no `?.`, no `$""`). `theme-panel.exe` (sources in `tools\panel`) writes the data of the panels to `%APPDATA%\com.seelen.seelen-ui\data\descent-claude`: `sessions.json`, `research.json` (`research.cs`), `notes.json` (`notes.cs`, reads Sticky Notes only) and, while such a panel is open, `top.json` (`top.cs`). `watch.cs` reopens Seelen when a dock is missing after sleep and calls `switch.ps1 -Mode check -NewScreen` when the screens change.
+- `tools\screens.ps1`: finds the screens without a wallpaper by where the players of Lively lie (its names for screens differ from those of Windows), and draws a still of the same layout for each screen with Edge (`state\per-screen`).
+- `seelen\widgets\descent-top` is one source for four widgets (cpu, ram, gpu, vram); `theme.ps1` fills in `__KIND__`.
 
 ### Trying changes safely
 
@@ -60,9 +65,9 @@ Names of the sets are the folders in `wallpapers\moving` without ` dark` / ` lig
 ### Pitfalls
 
 - Themes sit in a CSS layer below Seelen's own rules: use `!important`.
-- Plugin code runs in a sandbox: no `measureText().width`; scope names such as `date` clash; `isDarkMode` follows the colour of the apps, not of the theme (look at `themeTokens.foregroundColor`); in YAML use `|-` blocks for code.
+- Plugin code runs in a sandbox: no `measureText().width`; scope names such as `date` clash; `isDarkMode` follows the colour of the apps, not of the theme (look at `themeTokens.foregroundColor`); in YAML use `|-` blocks for code, and no `: ` in plain text: Seelen drops a plugin it cannot parse, also from the dock.
 - `.ps1` files keep their UTF-8 BOM; without it Windows PowerShell 5.1 garbles Vietnamese.
 
 ### Wallpapers
 
-Scenes are pure functions of time in `wallpapers\src\scenes.js` (listed in `SCENES`; names in `build.js`). `node wallpapers\src\build.js` rewrites `wallpapers\moving\*\index.html`; it makes no pictures. `index.html?t=12` shows the still at second 12. A set shows in the chooser only with all of: `moving\<Name> dark` and `light` (each `index.html`, `thumbnail.jpg` 640×360) and `still\<Name> dark.jpg` and `light.jpg` (3840×2160); its Vietnamese name goes into `Says` in `tools\chooser\chooser.cs`. The desktop icons cover the left fifth and the widget the top right: keep the subject between them.
+Scenes are pure functions of time in `wallpapers\src\scenes.js` (listed in `SCENES`; names in `build.js`). `node wallpapers\src\build.js` rewrites `wallpapers\moving\*\index.html`; it makes no pictures. `index.html?t=12` shows the still at second 12. A set shows in the chooser only with all of: `moving\<Name> dark` and `light` (each `index.html`, `thumbnail.jpg` 640×360) and `still\<Name> dark.jpg` and `light.jpg` (3840×2160); its Vietnamese name goes into `Says` in `tools\chooser\chooser.cs`. The desktop icons cover the left fifth and the widget the top right: keep the subject between them. The panels are 480 points wide; that figure stands in `toolbar.css`, `descent-tray\index.js` and, with the margin (488), in the scene `convolution`: change them together.

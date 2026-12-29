@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\tools\common.ps1"; $tools = "$Root\tools"
 if ($PSVersionTable.PSVersion.Major -gt 5) { throw 'Run this with Windows PowerShell 5.1: powershell.exe -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1' }
 & "$tools\autostart.ps1" -Remove; Stop-Mine
+# Icons hidden with the chooser would stay hidden without it.
+if ((Test-Path "$State\icon-places.txt") -and (Test-Path "$tools\chooser\theme-chooser.exe")) { Start-Process "$tools\chooser\theme-chooser.exe" '--icons on' -Wait }
 if (Test-Path "$env:APPDATA\com.seelen.seelen-ui") { & "$tools\theme.ps1" -Remove }
 $lively = Get-Lively
 if ($lively -and (Get-Process Lively -ErrorAction SilentlyContinue)) { & $lively closewp --monitor -1; Start-Sleep 2 }

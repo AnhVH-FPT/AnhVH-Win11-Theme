@@ -5,3 +5,5 @@
 # personal settings of Claude Code
 .claude/settings.local.json
 CLAUDE.local.md
+# your own list for the research panel
+/finished-studies.json

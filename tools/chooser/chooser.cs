@@ -1,5 +1,7 @@
-// The choice of wallpapers: opened by the button on the dock, closes on a click elsewhere. Every set has a light and a dark picture, each
-// moving and still. It only shows and asks; ..\switch.ps1 does the change. Build: ..\build.ps1.
+// "Chỉnh sửa giao diện", the choice of wallpapers and of what else shows: opened by the button on the dock, closes on a click elsewhere. Every set has a light and a dark picture, each
+// moving and still. It only shows and asks; ..\switch.ps1 does the change. "Hiệu ứng" closes Seelen, Lively and the rest
+// for a game and opens them again (..\effects.ps1). "Icon" hides the icons of the desktop and shows them again; the dock is not touched.
+//   --icons on|off   does only that. Build: ..\build.ps1.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,18 +21,21 @@ using System.Windows.Shapes;
 using Microsoft.Win32;
 using IO = System.IO.Path;
 
+[assembly: AssemblyTitle("Chỉnh sửa giao diện")] // the name that the bar and the task manager show
+
 class Chooser : Window {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetCurrentPackageFullName(ref int n, StringBuilder s);
   static readonly string Tools = IO.GetFullPath(IO.Combine(AppDomain.CurrentDomain.BaseDirectory, "..")), Pics = IO.GetFullPath(IO.Combine(Tools, @"..\wallpapers"));
   const string Theme = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
-  string set = "Descent"; bool still, light, busy; string wrong;
+  string set = "Descent", doing = ""; bool still, light, busy, off; string wrong;
   Brush text, dim, violet, teal, line, tile, hover;
   readonly Border shell = new Border();
 
   static Brush B(string c) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
   void Read() {
     try { var l = File.ReadAllLines(IO.Combine(Tools, @"..\state\wallpaper.txt")); if (l.Length > 0 && l[0].Trim() != "") set = l[0].Trim(); still = l.Length > 1 && l[1].Trim() == "still"; } catch (IOException) { }
+    off = File.Exists(IO.Combine(Tools, @"..\state\effects.off")) && Process.GetProcessesByName("seelen-ui").Length == 0;
     light = Equals(Registry.GetValue(Theme, "SystemUsesLightTheme", 0), 1);
   }
   void Colours() {
@@ -64,7 +69,7 @@ class Chooser : Window {
     return b;
   }
   const System.Windows.Input.Key Key_Enter = System.Windows.Input.Key.Enter;
-  UIElement Pair(string a, bool aOn, Action doA, string b, Action doB) {
+  Border Pair(string a, bool aOn, Action doA, string b, Action doB) {
     var p = new StackPanel { Orientation = Orientation.Horizontal };
     p.Children.Add(Key(T(a, 13, aOn ? text : dim, aOn), aOn, new Thickness(14, 5, 14, 6), a, () => { if (!aOn) doA(); }));
     p.Children.Add(Key(T(b, 13, aOn ? dim : text, !aOn), !aOn, new Thickness(14, 5, 14, 6), b, () => { if (aOn) doB(); }));
@@ -92,23 +97,33 @@ class Chooser : Window {
     DockPanel.SetDock(x, Dock.Right); head.Children.Add(x);
     var lightPair = Pair("Tối", !light, () => Apply(set, still, false), "Sáng", () => Apply(set, still, true)); DockPanel.SetDock(lightPair, Dock.Right); head.Children.Add(lightPair);
     var kindPair = Pair("Động", !still, () => Apply(set, false, light), "Tĩnh", () => Apply(set, true, light)); DockPanel.SetDock(kindPair, Dock.Right); head.Children.Add(kindPair);
-    head.Children.Add(T("❯ hình nền", 15, teal, true)); all.Children.Add(head);
+    var fxPair = Pair("Bật", !off, () => Effects(true), "Tắt", () => Effects(false)); fxPair.ToolTip = "Tắt: đóng Seelen, hình nền động và các chương trình nền để nhường máy cho game.\nBật: mở lại như cũ."; DockPanel.SetDock(fxPair, Dock.Right); head.Children.Add(fxPair);
+    var fx = T("hiệu ứng", 13, dim, false); DockPanel.SetDock(fx, Dock.Right); head.Children.Add(fx);
+    bool icons = DeskIcons.Shown; var iconPair = Pair("Bật", icons, () => Desk(true), "Tắt", () => Desk(false)); iconPair.ToolTip = "Tắt: ẩn các icon trên desktop, dock vẫn giữ nguyên.\nBật: hiện lại đúng chỗ cũ."; DockPanel.SetDock(iconPair, Dock.Right); iconPair.Margin = new Thickness(8, 0, 14, 0); head.Children.Add(iconPair);
+    var ic = T("icon", 13, dim, false); DockPanel.SetDock(ic, Dock.Right); head.Children.Add(ic);
+    head.Children.Add(T("❯ chỉnh sửa giao diện", 15, teal, true)); all.Children.Add(head);
     var cards = new WrapPanel { Width = 5 * 197.5 }; foreach (var s in Sets()) cards.Children.Add(Card(s)); all.Children.Add(cards);
-    var foot = T(wrong ?? (busy ? "Đang đổi hình nền…" : still ? "Hình tĩnh 4K: không dùng VRAM cho hình nền." : "Hình động: đẹp hơn, nhưng dùng thêm VRAM. Chọn Tĩnh khi chạy code nặng."), 12, wrong != null ? B(light ? "#c4357a" : "#f58ab8") : busy ? violet : dim, false);
-    foot.Margin = new Thickness(8, 10, 0, 0); all.Children.Add(foot); if (busy) { cards.Opacity = .55; lightPair.Opacity = kindPair.Opacity = .55; }
+    var foot = T(wrong ?? (busy ? doing : off ? "Hiệu ứng đang tắt để nhường máy cho game. Bấm Bật để mở lại như cũ." : !icons ? "Icon trên desktop đang ẩn, dock vẫn giữ nguyên. Bấm Bật để hiện lại đúng chỗ cũ." : still ? "Hình tĩnh 4K: không dùng VRAM cho hình nền." : "Hình động: đẹp hơn, nhưng dùng thêm VRAM. Chọn Tĩnh khi chạy code nặng."), 12, wrong != null ? B(light ? "#c4357a" : "#f58ab8") : busy ? violet : dim, false);
+    foot.Margin = new Thickness(8, 10, 0, 0); all.Children.Add(foot); if (busy) { cards.Opacity = .55; lightPair.Opacity = kindPair.Opacity = fxPair.Opacity = iconPair.Opacity = .55; }
     shell.Child = all;
   }
 
   void Apply(string s, bool st, bool li) {
-    busy = true; wrong = null; set = s; still = st; light = li; Draw();
+    set = s; still = st; light = li; doing = "Đang đổi hình nền…";
+    Run("switch.ps1", "-NoButton -Mode " + (li ? "light" : "dark") + " -Set \"" + s + "\" -Kind " + (st ? "still" : "moving"));
+  }
+  void Effects(bool on) { off = !on; doing = on ? "Đang mở lại Seelen và hình nền, khoảng nửa phút…" : "Đang tắt hiệu ứng…"; Run("effects.ps1", on ? "-On" : "-Off"); }
+  void Desk(bool show) { wrong = DeskIcons.Show(show) ? null : "Windows chưa đổi được icon desktop. Bạn thử lại nhé."; Draw(); }
+  void Run(string script, string args) {
+    busy = true; wrong = null; Draw();
     // It runs on by itself when this window is closed meanwhile.
-    var p = new Process { EnableRaisingEvents = true, StartInfo = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + IO.Combine(Tools, "switch.ps1") + "\" -NoButton -Mode " + (li ? "light" : "dark") + " -Set \"" + s + "\" -Kind " + (st ? "still" : "moving")) { UseShellExecute = false, CreateNoWindow = true } };
+    var p = new Process { EnableRaisingEvents = true, StartInfo = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + IO.Combine(Tools, script) + "\" " + args) { UseShellExecute = false, CreateNoWindow = true } };
     p.Exited += (o, e) => { int code = p.ExitCode; Dispatcher.BeginInvoke((Action)(() => { busy = false; Read(); if (code != 0) wrong = "Chưa đổi được. Xem state\\switch.log."; Draw(); })); };
     p.Start();
   }
 
   Chooser(bool stay) {
-    Title = "Đổi hình nền"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; SizeToContent = SizeToContent.WidthAndHeight;
+    Title = "Chỉnh sửa giao diện"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; SizeToContent = SizeToContent.WidthAndHeight;
     FontFamily = new FontFamily("Cascadia Code, Consolas"); TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display); UseLayoutRounding = true;
     shell.CornerRadius = new CornerRadius(18); shell.BorderThickness = new Thickness(1); shell.Margin = new Thickness(16); shell.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = .45 };
     Content = shell; Read(); Draw();
@@ -126,6 +141,7 @@ class Chooser : Window {
   }
 
   [STAThread] static void Main(string[] a) {
+    if (a.Length == 2 && a[0] == "--icons") { Environment.ExitCode = DeskIcons.Show(a[1] == "on") ? 0 : 1; return; }
     // Opened by Seelen, a Store program, what is written to the registry would stay in a copy of its own: start again from Explorer.
     int n = 0; if (GetCurrentPackageFullName(ref n, null) != 15700) { Process.Start("explorer.exe", "\"" + Assembly.GetExecutingAssembly().Location + "\""); return; }
     bool first; using (new Mutex(true, "anhvh-theme-chooser", out first)) if (first) new Application().Run(new Chooser(a.Contains("--stay")));

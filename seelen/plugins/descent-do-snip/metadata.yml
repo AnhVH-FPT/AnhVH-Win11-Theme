@@ -1,0 +1,11 @@
+id: "@descent/do-snip"
+metadata: { displayName: "Descent: chụp màn hình" }
+icon: LuScissors
+target: "@seelen/fancy-toolbar"
+plugin:
+  template: |-
+    return Icon({ name: "LuScissors", style: { color: "var(--d-pink)" } });
+  tooltip: |-
+    return "Chụp một vùng màn hình"
+  onClickV2: |-
+    open("ms-screenclip:")

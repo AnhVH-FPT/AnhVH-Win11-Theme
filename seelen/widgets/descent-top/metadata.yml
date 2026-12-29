@@ -1,0 +1,14 @@
+# One panel for each figure on the bar: tools/theme.ps1 makes four widgets of this (__KIND__: cpu, ram, gpu, vram). "lazy": none runs until it is opened.
+# theme-panel.exe knows an open panel by its name: change both together (tools/panel/top.cs).
+id: "@descent/top-__KIND__"
+metadata:
+  displayName: "Descent: top __KIND__"
+  description: 5 chương trình dùng __KIND__ nhiều nhất. Mở bằng cách bấm con số __KIND__ trên thanh.
+  tags: [popup, developer]
+icon: LuListOrdered
+preset: Popup
+instances: Single
+lazy: true
+html: !include index.html
+css: !include index.css
+js: !include index.js

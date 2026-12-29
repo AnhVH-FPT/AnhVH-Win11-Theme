@@ -1,4 +1,5 @@
-// The tray icons, the weather and the sessions of Claude Code on the desktop, right under the GPU/VRAM island of the bar and as wide as it.
+// The tray icons, the weather and the sessions of Claude Code on the desktop, right under the GPU/VRAM island of the bar and as wide as it;
+// between those two, how far the research projects are; below them, in one strip, the newest notes of Sticky Notes.
 const tauri = window.__TAURI_INTERNALS__;
 const call = (name, args) => tauri.invoke(name, args);
 const label = tauri.metadata.currentWindow.label;
@@ -12,6 +13,9 @@ const look = document.head.appendChild(document.createElement("style"));
 let monitors = [], bar = { itemSize: 16, padding: 8, margin: 6 }, last = "";
 
 // --- where it stands: under the bar, in line with the island on both sides
+const detail = document.querySelector(".detail");
+// The window is as large as the column, and wider while the details of a project stand beside it.
+const size = () => detail.hidden ? [stack.offsetWidth, stack.offsetHeight] : [stack.offsetWidth + 6 + detail.offsetWidth, Math.max(stack.offsetHeight, detail.offsetTop + detail.offsetHeight)];
 let placing = false, again = false;
 async function place() {
   // One at a time: two orders on their way could arrive the wrong way round and leave the smaller size.
@@ -22,13 +26,14 @@ async function place() {
       again = false;
       const m = monitors.find((x) => x.id === monitorId);
       if (!m) return;
-      const s = m.scaleFactor, wide = Math.min(496, ((m.rect.right - m.rect.left) / s) * 0.4);
-      stack.style.setProperty("--wide", wide + "px");
-      const n = tray.children.length, room = Math.floor((wide - 12) / 23);
+      const s = m.scaleFactor, wide = 480; // as the right island of the bar (theme/styles/toolbar.css); the CNN wallpaper keeps clear of it (wallpapers/src/scenes.js)
+      document.documentElement.style.setProperty("--wide", wide + "px");
+      const n = tray.children.length, room = Math.floor((wide - 12) / 21);
       tray.style.setProperty("--cols", n <= room ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / room)));
       const right = m.rect.right - Math.round(8 * s);
-      const top = m.rect.top + Math.round((bar.itemSize + bar.padding * 2 + bar.margin * 2 + 2) * s);
-      const rect = { left: right - Math.round(wide * s), top, right, bottom: top + Math.ceil(stack.offsetHeight * s) };
+      const top = m.rect.top + Math.round((bar.itemSize + bar.padding * 2 + bar.margin * 2 - 5) * s);
+      const [w, h] = size();
+      const rect = { left: right - Math.round((wide + w - stack.offsetWidth) * s), top, right, bottom: top + Math.ceil(h * s) };
       if (JSON.stringify(rect) === last) continue;
       last = JSON.stringify(rect);
       await call("set_self_position", { rect });
@@ -37,7 +42,8 @@ async function place() {
 }
 // Should the window have another size all the same, put it right.
 setInterval(() => {
-  if (Math.abs(innerWidth - stack.offsetWidth) > 2 || Math.abs(innerHeight - stack.offsetHeight) > 2) { last = ""; place(); }
+  const [w, h] = size();
+  if (Math.abs(innerWidth - w) > 2 || Math.abs(innerHeight - h) > 2) { last = ""; place(); }
 }, 4000);
 
 // --- the icons. Each one keeps its button, so that a click is not lost when an app redraws its icon.
@@ -120,7 +126,7 @@ function show() {
   $(".temp").textContent = deg(c.temperature_2m);
   $(".said").textContent = said(c.weather_code);
   const hour = `${sky.at.getHours()}`.padStart(2, "0") + ":" + `${sky.at.getMinutes()}`.padStart(2, "0");
-  $(".note").textContent = `// ${town.name} · cảm giác ${deg(c.apparent_temperature)} · ẩm ${c.relative_humidity_2m}% · gió ${Math.round(c.wind_speed_10m)} km/h · lúc ${hour}`;
+  $(".note").textContent = `${town.name} · cảm giác ${deg(c.apparent_temperature)} · ẩm ${c.relative_humidity_2m}% · gió ${Math.round(c.wind_speed_10m)} km/h · lúc ${hour}`;
   $(".days").innerHTML = d.time.map((t, i) => {
     const w = new Date(t + "T12:00").getDay(), name = i === 0 ? "Nay" : w === 0 ? "CN" : "T" + (w + 1);
     return `<div class="day" title="${said(d.weather_code[i])}, mưa ${d.precipitation_probability_max[i] ?? 0}%"><b>${name}</b><svg viewBox="0 0 48 48">${picture(d.weather_code[i], 1)}</svg><span><i>${deg(d.temperature_2m_max[i])}</i> ${deg(d.temperature_2m_min[i])}</span></div>`;
@@ -129,7 +135,7 @@ function show() {
 }
 // The next 24 hours as a run down the mesh, with the ball at the present.
 function hours() {
-  const box = $(".hours"), w = box.clientWidth, h = 72;
+  const box = $(".hours"), w = box.clientWidth, h = 62;
   if (!sky || !w) return;
   const from = Math.max(0, sky.hourly.time.indexOf(sky.current.time.slice(0, 13) + ":00"));
   const temps = sky.hourly.temperature_2m.slice(from, from + 25), rain = sky.hourly.precipitation_probability.slice(from, from + 25);
@@ -199,12 +205,137 @@ function sessions(f) {
   drawn = key;
   $(".c-list").replaceChildren(...f.sessions.map((s) => {
     const row = el("div", "c-row"), main = el("button"), dir = el("button");
-    main.append(mark(s), el("span", "name", s.title), progress(s), el("small", s.state, s.state === "busy" ? "đang làm" : s.state === "asks" ? "chờ bạn" : s.state === "yours" ? "đến lượt bạn" : ago(s.at)));
+    main.append(mark(s), el("span", "name", s.title), progress(s), el("small", s.state, s.state === "busy" ? "đang làm" : s.state === "asks" ? "chờ bạn" : s.state === "yours" ? "lượt bạn" : ago(s.at)));
     main.title = s.title + "\n" + marks[stage(s)][0] + (s.step ? ": " + s.step : s.says ? "\n" + s.says : "") + "\n" + (s.path || "") + "\nBấm để mở trong Claude"; main.onclick = () => openDesktop(s);
     dir.innerHTML = folder; dir.title = "Mở thư mục " + s.path; dir.setAttribute("aria-label", dir.title); dir.onclick = () => s.path && openFolder(s.path);
     row.append(main, dir); return row;
   }));
   $(".claude").hidden = !f.sessions.length; place();
+}
+
+// --- research: how far each project with a roadmap is. The same program reads the project's own records; all of it is text, never HTML.
+let studies = [], over = [], studyKey = "", openPath = null, fromList = false; // openPath: a study at work, the key of a finished one, or ALL
+const ALL = "*", day = (t) => { const d = new Date(t); return t ? [d.getDate(), d.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("/") + "/" + d.getFullYear() : ""; };
+const openStudy = (what, listed = false) => { openPath = openPath === what ? null : what; fromList = listed; details(); };
+// One finished study as a line: in the panel, and with its aim in the list of all.
+function ended(p, listed) {
+  const b = el("button", "r-end"); b.append(el("i", "", "✓"), el("span", "", p.name), el("small", "", day(p.at)));
+  if (listed && (p.goal || p.results[0])) b.append(el("em", "", p.goal || p.results[0].text));
+  b.title = p.name + (p.goal ? "\n" + p.goal : "") + "\nBấm để xem chi tiết"; b.dataset.key = p.key; b.onclick = () => openStudy(p.key, listed); return b;
+}
+const line = (cls, sign, label, text, title) => {
+  const e = el("div", "r-line " + cls); e.append(el("i", "", sign), el("em", "", label), el("span", "", text)); e.title = title || text; return e;
+};
+const waits = (p) => p.waiting.length ? `${p.waiting[0].id}: ${p.waiting[0].text}` : "";
+const daysTo = (d) => { const t = Date.parse(d + "T23:59:59"); return isNaN(t) ? null : Math.floor((t - Date.now()) / 86400000); };
+const due = (p) => { const n = p.deadline ? daysTo(p.deadline) : null; return n === null ? "" : n < 0 ? "quá hạn" : n === 0 ? "hạn hôm nay" : `còn ${n} ngày`; };
+async function research() {
+  try {
+    const f = await data("research.json");
+    if (!f || f.version !== 1) return;
+    const key = JSON.stringify(f.done || []) + JSON.stringify(f.projects.map((p) => [{ ...p, touched: 0 }, ago(p.at), ago(p.touched), due(p)]));
+    if (key === studyKey || Date.now() - pressed < 1500) return;
+    studyKey = key; studies = f.projects; over = f.done || [];
+    const n = studies.filter((p) => p.waiting.length).length;
+    $(".r-head span").textContent = n ? `${n} dự án chờ bạn` : ""; $(".r-head span").className = n ? "yours" : "";
+    $(".r-list").replaceChildren(...studies.slice(0, 2).map((p) => {
+      const b = el("button", "r-one"), top = el("div", "r-top"), bar = el("div", "r-bar");
+      const live = p.doing !== null && p.doing !== undefined, when = el("span", live ? "busy" : "", live ? "đang làm" : ago(p.late ? p.touched : p.at)), side = el("span", "r-side", `P${p.phase.id} ${p.phase.name} · ${p.phase.done}/${p.phase.all} · `);
+      side.append(when); if (due(p)) side.append(el("span", "yours", " · " + due(p)));
+      top.append(el("b", "", p.name), side);
+      bar.append(...p.phases.map((x) => { const u = el("u", x.state); if (x.state === "now") u.style.setProperty("--v", (p.phase.all ? p.phase.done / p.phase.all * 100 : 0) + "%"); return u; }));
+      b.append(top, bar);
+      const res = p.results[0];
+      if (live) b.append(line("next", "▸", "đang làm", p.doing || "Claude đang trả lời…"));
+      else if (p.late && p.says) b.append(line("full", "●", "mới nhất", p.says, p.says + "\n(Câu tóm tắt của phiên Claude gần nhất, mới hơn bản tóm tắt của dự án)"));
+      if (res) b.append(line(res.ok ? "full" : "less", res.ok ? "✓" : "!", "kết quả", res.text, res.text + (res.source ? "\nNguồn: " + res.source : "")));
+      else if (p.says && !live && !p.late) b.append(line("full", "✓", "gần nhất", p.says));
+      if (p.next) b.append(line("next", "→", "tiếp theo", p.next));
+      if (p.waiting.length) b.append(line("yours", "?", "chờ bạn", waits(p) + (p.waiting.length > 1 ? ` · +${p.waiting.length - 1}` : ""), p.waiting.map((w) => w.id + ": " + w.text).join("\n")));
+      b.setAttribute("aria-expanded", String(openPath === p.path));
+      b.onclick = () => openStudy(p.path);
+      return b;
+    }));
+    const head = el("div", "r-over"); head.append(el("span", "", "đã hoàn thành"));
+    if (over.length > 3) { const all = el("button", "r-all", `xem tất cả (${over.length}) ›`); all.title = "Mở danh sách nghiên cứu đã hoàn thành"; all.onclick = () => openStudy(ALL); head.append(all); }
+    $(".r-done").replaceChildren(...(over.length ? [head, ...over.slice(0, 3).map((p) => ended(p, false))] : []));
+    $(".research").hidden = !studies.length && !over.length; details();
+  } catch (e) { console.warn("research:", e.message || e); }
+}
+async function copy(text, b) {
+  const was = b.textContent; let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch {
+    const t = el("textarea"); t.value = text; t.style.cssText = "position:absolute;opacity:0"; document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
+  }
+  b.textContent = ok ? "Đã chép ✓" : "Chưa chép được"; setTimeout(() => { b.textContent = was; }, 2000);
+}
+const signs = { DONE: ["✓", "full"], FAILED: ["✕", "less"], IN_PROGRESS: ["▸", "next"], "IN PROGRESS": ["▸", "next"] };
+function details() {
+  const p = studies.find((x) => x.path === openPath), end = p ? null : over.find((x) => x.key === openPath), list = openPath === ALL && over.length > 0;
+  $(".r-list").querySelectorAll(".r-one").forEach((b, i) => { const on = !!p && studies[i] === p; b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); });
+  $(".r-done").querySelectorAll("button").forEach((b) => { const on = b.classList.contains("r-all") ? list || (!!end && fromList) : !!end && !fromList && b.dataset.key === end.key; b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); });
+  if (!p && !end && !list) { openPath = null; detail.hidden = true; place(); return; }
+  const row = (cls, sign, id, text, note, title) => { const e = el("div", "d-row " + cls); e.append(el("i", "", sign), el("em", "", id), el("span", "", text), el("small", "", note || "")); e.title = title || text; return e; };
+  const close = el("button", "d-close", "✕"), top = el("div", "r-top"); close.setAttribute("aria-label", "Đóng"); close.onclick = () => { openPath = null; details(); };
+  const show = (parts) => { detail.replaceChildren(...parts); detail.hidden = false; detail.style.top = $(".research").offsetTop + "px"; place(); };
+  if (list) {
+    const rows = el("div", "d-all"), was = detail.querySelector(".d-all")?.scrollTop || 0; rows.append(...over.map((x) => ended(x, true)));
+    top.append(el("b", "", `nghiên cứu đã hoàn thành (${over.length})`), close); show([top, rows]); rows.scrollTop = was; return;
+  }
+  if (end) {
+    top.append(el("b", "", end.name), close); const all = [top]; if (end.goal) all.push(el("div", "d-goal", end.goal));
+    if (end.phases.length) { const bar = el("div", "r-bar"); bar.append(...end.phases.map((x) => { const u = el("u", x.state); u.title = `P${x.id} ${x.name}`; return u; })); all.push(bar); }
+    all.push(row("full", "✓", "", "đã hoàn thành" + (end.at ? " ngày " + day(end.at) : ""), end.phases.length ? end.phases.length + " giai đoạn" : ""));
+    if (end.results.length) all.push(el("h4", "", "kết quả chính"));
+    for (const x of end.results) all.push(row(x.ok ? "full" : "less", x.ok ? "✓" : "!", (x.date || "").slice(5).split("-").reverse().join("/"), x.text, "", x.text + (x.source ? "\nNguồn: " + x.source : "")));
+    const foot = el("div", "d-foot"), add = (name, act) => { const b = el("button", "", name); b.onclick = act; foot.append(b); };
+    if (fromList && over.length > 3) add("‹ Danh sách", () => { openPath = ALL; details(); });
+    if (end.session) add("Mở phiên", () => openDesktop({ id: end.session, path: end.path }));
+    if (end.path) add("Thư mục", () => openFolder(end.path));
+    if (foot.childElementCount) all.push(foot); show(all); return;
+  }
+  top.append(el("b", "", p.name), close); const all = [top]; if (p.goal) all.push(el("div", "d-goal", p.goal));
+  // What is left of the phase comes first; the finished tasks only as a number.
+  const left = p.tasks.filter((t) => t.status !== "DONE"), done = p.tasks.length - left.length;
+  all.push(el("h4", "", `việc của P${p.phase.id}`));
+  if (done) all.push(row("full", "✓", "", left.length ? `${done} việc đã xong` : `cả ${done} việc đã xong, chờ duyệt giai đoạn`, ""));
+  for (const t of left.slice(0, 7)) { const [s, c] = signs[t.status] || (t.note === "đang làm" ? ["▸", "next"] : t.note ? ["◐", "yours"] : ["○", ""]); all.push(row(c, s, t.id, t.text, t.note)); }
+  if (left.length > 7) all.push(row("", "", "", `và ${left.length - 7} việc nữa`, ""));
+  if (p.results.length) all.push(el("h4", "", "kết quả gần đây"));
+  for (const x of p.results) all.push(row(x.ok ? "full" : "less", x.ok ? "✓" : "!", (x.date || "").slice(5).split("-").reverse().join("/"), x.text, "", x.text + (x.source ? "\nNguồn: " + x.source : "")));
+  if (p.waiting.length) all.push(el("h4", "", `chờ bạn quyết định (${p.waiting.length})`));
+  for (const w of p.waiting.slice(0, 7)) all.push(row(w.blocks ? "yours" : "", "?", w.id, w.text, w.blocks ? "chặn " + w.blocks : ""));
+  const foot = el("div", "d-foot"), go = el("button", "d-go", "Chép lệnh"), talk = el("button", "", "Mở phiên"), dir = el("button", "", "Thư mục");
+  if (p.prompt) { go.title = "Chép câu lệnh để dán vào Claude:\n" + p.prompt; go.onclick = () => copy(p.prompt, go); foot.append(go); }
+  talk.onclick = () => openDesktop({ id: p.session, path: p.path }); dir.onclick = () => openFolder(p.path); foot.append(talk, dir); all.push(foot);
+  show(all);
+}
+// A click beside the details, or Esc, closes them.
+addEventListener("click", (e) => { if (openPath && !e.target.closest?.(".detail, .r-one, .r-done button") && e.target.isConnected) { openPath = null; details(); } });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && openPath) { openPath = null; details(); } });
+
+// --- Sticky Notes. The same program writes this file; text of notes is never used as HTML.
+let notesKey = "", tool = null;
+async function data(file) {
+  if (!figuresFile) return null;
+  const r = await fetch(tauri.convertFileSrc(figuresFile.replace("sessions.json", file)) + "?t=" + Date.now(), { cache: "no-store" });
+  return r.ok ? r.json() : null;
+}
+const inks = { Yellow: "--d-amber", Green: "--d-teal", Blue: "--d-blue", Purple: "--d-violet", Pink: "--d-pink" };
+const openNote = (what) => tool && /^[A-Za-z0-9-]{1,64}$/.test(what) && call("run", { program: tool, args: "--note " + what, workingDir: null, elevated: false }).catch((e) => console.error("notes: open", e));
+async function notes() {
+  try {
+    const f = await data("notes.json");
+    if (!f || f.version !== 1 || !f.here) return;
+    const shown = f.notes.slice(0, 3), key = JSON.stringify(shown.map((n) => [n, ago(n.at)]));
+    if (key === notesKey || Date.now() - pressed < 1500) return;
+    notesKey = key; tool = f.tool;
+    $(".n-list").replaceChildren(...(shown.length ? shown.map((n) => {
+      const row = el("button", "n-row"); row.style.setProperty("--n", `var(${inks[n.theme] || "--color-gray-500"})`);
+      row.append(el("span", "", n.line.replace(/^https?:\/\/(www\.)?/i, ""))); row.title = n.more + "\n\nSửa " + (ago(n.at) === "vừa xong" ? "vừa xong" : ago(n.at) + " trước") + ". Bấm để mở trong Sticky Notes"; row.onclick = () => openNote(n.id); return row;
+    }) : [el("div", "n-none", "Chưa có ghi chú nào")]));
+    $(".notes").hidden = false; place();
+  } catch (e) { console.warn("notes:", e.message || e); }
 }
 
 // --- news from Seelen come over its web socket
@@ -235,6 +366,10 @@ $(".c-open").onclick = () => openDesktop(null, "main-window");
 $(".c-new").onclick = () => openDesktop(null);
 claude();
 setInterval(claude, 3000);
+$(".n-open").onclick = () => openNote("list");
+$(".n-new").onclick = () => openNote("new");
+setInterval(notes, 2000);
+setInterval(research, 2000);
 await listen();
 await place();
 await call("set_current_widget_status", { status: "Ready" });

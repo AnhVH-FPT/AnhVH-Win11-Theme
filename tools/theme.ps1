@@ -10,6 +10,7 @@ $app = if ($live) { "$env:APPDATA\com.seelen.seelen-ui" } else { $Target }
 $backup = if ($live) { "$State\backup" } else { "$Target\_backup" }
 if (-not (Test-Path $app)) { throw "no data folder of Seelen UI at $app. Start Seelen UI once, then run this again." }
 $bar = 'data\seelen-fancy-toolbar\state.yml'; $weg = "$app\data\seelen-weg\state.yml"
+$Tops = 'cpu', 'ram', 'gpu', 'vram'
 function Copy-To($from, $to) { New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null; Copy-Item $from $to -Force }
 
 if ($Remove) {
@@ -17,7 +18,7 @@ if ($Remove) {
   foreach ($f in 'settings.json', $bar) { if (Test-Path "$backup\$f") { Copy-To "$backup\$f" "$app\$f" } elseif ($f -eq $bar -and (Test-Path "$app\$f") -and (Get-Text "$app\$f") -match '@descent/') { Remove-Item "$app\$f" } }
   # The dock's list is the user's own: take out only the buttons that -Setup added.
   if (Test-Path $weg) { Put $weg ([regex]::Replace((Get-Text $weg), "(?m)^- type: Plugin\r?\n  id: \S+\r?\n  plugin: '?`"?@descent/(more|clock|wall)'?`"?\r?\n", '')) }
-  foreach ($d in @("$app\themes\descent", "$app\widgets\descent-tray", "$app\data\descent-claude") + @(Get-ChildItem "$src\plugins" -Directory | ForEach-Object { "$app\plugins\$($_.Name)" })) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+  foreach ($d in @("$app\themes\descent", "$app\widgets\descent-tray", "$app\data\descent-claude") + @($Tops | ForEach-Object { "$app\widgets\descent-top-$_" }) + @(Get-ChildItem "$src\plugins" -Directory | ForEach-Object { "$app\plugins\$($_.Name)" })) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
   if ($ran) { Start-Seelen }
   'The Descent theme is gone; the settings from before are back.'; return
 }
@@ -35,10 +36,16 @@ Put "$t\shared\index.css" ((Get-Text "$src\theme\shared\$Mode.css") + (Get-Text 
 Put "$t\metadata.yml" (Get-Text "$src\theme\metadata.yml")
 
 if ($Setup) {
-  foreach ($kind in 'plugins', 'widgets') { foreach ($p in Get-ChildItem "$src\$kind" -Directory) {
+  foreach ($kind in 'plugins', 'widgets') { foreach ($p in Get-ChildItem "$src\$kind" -Directory | Where-Object Name -ne 'descent-top') {
     New-Item -ItemType Directory -Force "$app\$kind\$($p.Name)" | Out-Null
     Copy-Item "$($p.FullName)\*" "$app\$kind\$($p.Name)" -Force
   } }
+  # One source, four panels: what uses most of the processor, memory, graphics card and its memory.
+  foreach ($k in $Tops) {
+    $to = "$app\widgets\descent-top-$k"; New-Item -ItemType Directory -Force $to | Out-Null
+    Copy-Item "$src\widgets\descent-top\index.*" $to -Force
+    Put "$to\metadata.yml" (Get-Text "$src\widgets\descent-top\metadata.yml").Replace('__KIND__', $k)
+  }
   # What differs from one computer to the next: where the chooser is, and the town of the weather.
   $f = "$app\plugins\descent-wall\metadata.yml"; Put $f (Get-Text $f).Replace('__CHOOSER__', "$PSScriptRoot\chooser\theme-chooser.exe".Replace('\', '\\'))
   $town = (Get-Config).town; $c = [Globalization.CultureInfo]::InvariantCulture
@@ -64,12 +71,14 @@ if ($Setup) {
   function Set-Widget($id, $values) { if (-not $s.byWidget.$id) { Set-In $s.byWidget @{ $id = [pscustomobject]@{} } }; Set-In $s.byWidget.$id $values }
   $themes = @(@($s.activeThemes) | Where-Object { $_ -and $_ -ne '@descent/theme' }); if (-not $themes) { $themes = @('@default/theme') }
   Set-In $s @{ activeThemes = @($themes + '@descent/theme'); dateFormat = 'ddd DD/MM  HH:mm' }
+  # padding 21: high enough for the two rows of the right island, see toolbar.css.
   # Windows may use the whole screen: bar and dock give way. The mouse at the bottom edge brings the dock back.
-  Set-Widget '@seelen/fancy-toolbar' @{ enabled = $true; margin = 6; padding = 8; itemSize = 16; hideMode = 'OnOverlap'; delayToHide = 250; delayToShow = 2000 }
+  Set-Widget '@seelen/fancy-toolbar' @{ enabled = $true; margin = 6; padding = 21; itemSize = 16; hideMode = 'OnOverlap'; delayToHide = 250; delayToShow = 2000 }
   Set-Widget '@seelen/weg' @{ enabled = $true; hideMode = 'OnOverlap'; margin = 8; size = 34; padding = 7; spaceBetweenItems = 6; revealOnAttention = 'Never' }
   # Lively and Windows draw the wallpaper. The one of Seelen would only run unseen below it.
   Set-Widget '@seelen/wallpaper-manager' @{ enabled = $false }
   Set-Widget '@descent/tray' @{ enabled = $true }
+  foreach ($k in $Tops) { Set-Widget "@descent/top-$k" @{ enabled = $true } }
   Put "$app\settings.json" ($s | ConvertTo-Json -Depth 30)
   if ($live) { Start-Seelen }
 }

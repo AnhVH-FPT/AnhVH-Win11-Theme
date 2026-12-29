@@ -13,3 +13,4 @@ plugin:
   tooltip: |-
     const gb = 1024 * 1024 * 1024;
     return "RAM: " + ((memory.total - memory.free) / gb).toFixed(1) + " / " + (memory.total / gb).toFixed(1) + " GB";
+  onClickV2: trigger("@descent/top-ram")

@@ -1,0 +1,11 @@
+id: "@descent/do-terminal"
+metadata: { displayName: "Descent: Terminal" }
+icon: LuTerminal
+target: "@seelen/fancy-toolbar"
+plugin:
+  template: |-
+    return Icon({ name: "LuTerminal", style: { color: "var(--d-teal)" } });
+  tooltip: |-
+    return "Mở Terminal"
+  onClickV2: |-
+    open("wt.exe")

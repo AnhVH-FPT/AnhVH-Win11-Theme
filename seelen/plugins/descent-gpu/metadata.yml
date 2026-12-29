@@ -12,3 +12,4 @@ plugin:
     ];
   tooltip: |-
     return gpus.map((gpu) => gpu.name + ": " + gpu.usage.toFixed(0) + "%").join("\n");
+  onClickV2: trigger("@descent/top-gpu")

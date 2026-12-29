@@ -407,7 +407,10 @@ function diffusion(W,H,th){
 // 12. A convolutional network reads a handwritten digit, step by step: pixels, edges, curves, digit. Every map is really computed. The
 // likeness to ten model digits, taken from the last maps, gives the chances at the end. A round takes T seconds, times SLOW: a bigger SLOW is calmer.
 function convolution(W,H,th){
-  const SLOW=1.5,T=62,I=22,A=I-2,B=A/2,C=B-2,D=C/2,NK=4,NF=6,cy=612,lap=W<1850,k=lap?W/1463*.68:W/1920*.95,low=lap?105:0; // on the laptop the last two columns stand lower, below the panels
+  const SLOW=1.5,T=62,I=22,A=I-2,B=A/2,C=B-2,D=C/2,NK=4,NF=6,cy=612;
+  // In the middle of the screen; where the panels on the right (488 points with their margin, see descent-tray) would come too near the last layers, in the middle of what they leave free;
+  // with room enough, in the middle between the desktop icons on the left (330) and the panels.
+  const free=W-488*H/innerHeight,full=W/1920*.95,aside=W/2+540*full+24>free,k=aside?Math.min(full,(free-90)/1094):full,mid=aside?(free-1090*k>390?(330+free)/2:free/2):W/2;
   const K1=[[-1,0,1,-2,0,2,-1,0,1],[-1,-2,-1,0,0,0,1,2,1],[0,1,2,-1,0,1,-2,-1,0],[2,1,0,1,0,-1,0,-1,-2]],K2=[[-1,2,-1,-1,2,-1,-1,2,-1],[1,1,-1,1,0,-1,-1,-1,-1],[-1,1,1,-1,0,1,-1,-1,-1],[-1,-1,-1,-1,0,1,-1,1,1],[-1,-1,-1,1,0,-1,1,1,-1],[-1,-1,-1,2,2,2,-1,-1,-1]],MIX=[[0,1],[0,1],[1,2],[0,3],[1,3],[2,3]];
   const conv=(m,n,q)=>{const o=n-2,r=new Float32Array(o*o);for(let y=0;y<o;y++)for(let x=0;x<o;x++){let s=0;for(let i=0;i<9;i++)s+=q[i]*m[(y+(i/3|0))*n+x+i%3];r[y*o+x]=s}return r};
   const unit=r=>{let M=.01;for(const v of r)M=Math.max(M,v);return r.map(v=>Math.max(0,v)/M)};
@@ -421,7 +424,7 @@ function convolution(W,H,th){
   // where everything stands, in a frame 1920 wide: centre of the column, side of one map, distance between maps
   const X={im:[534,196],a:[790,138,157],b:[932,92,157],c:[1066,88,105],d:[1170,52,105],flat:1240,hid:1318,out:1398},yy=(i,n,step)=>cy+(i-(n-1)/2)*step;
   const hue=[0,1/3,2/3,1].map(v=>ramp(th.cs,v)),hue2=Array.from({length:NF},(_,f)=>ramp(th.cs,f/(NF-1)));
-  const base=layer(W,H,g=>{backdrop(g,W,H,th);glow(g,W/2,H/2,640,th.cs[1],th.dark?.12:.07)});
+  const base=layer(W,H,g=>{backdrop(g,W,H,th);glow(g,mid,H/2,640,th.cs[1],th.dark?.12:.07)});
   const card=(g,x,y,s,c,a)=>{g.fillStyle=th.dark?rgba(th.bg[0].map((v,i)=>mix(v,c[i],.09)),.92):rgba([255,255,255],.74);g.strokeStyle=rgba(lift(th,c,.1),(th.dark?.55:.7)*a);g.lineWidth=1.3;g.beginPath();g.roundRect(x-s/2-4,y-s/2-4,s+8,s+8,6);g.fill();g.stroke()};
   const BIN=7,map=(g,m,n,x,y,s,c,go,a)=>{const z=s/n,bins=Array.from({length:BIN},()=>[]);for(let i=0;i<n*n;i++){if(m[i]<.06||i>=go)continue;bins[Math.min(BIN-1,m[i]*BIN|0)].push(i)}bins.forEach((b,q)=>{if(!b.length)return;g.fillStyle=rgba(lift(th,c,.05*q),(.12+.88*(q+.5)/BIN)*a);g.beginPath();for(const i of b)g.rect(x-s/2+(i%n)*z+.4,y-s/2+(i/n|0)*z+.4,z-.8,z-.8);g.fill()})};
   const curve=(g,x0,y0,x1,y1)=>{const d=(x1-x0)*.5;g.moveTo(x0,y0);g.bezierCurveTo(x0+d,y0,x1-d,y1,x1,y1)};
@@ -429,14 +432,14 @@ function convolution(W,H,th){
   // when each step begins and how long it takes
   const S={im:[.5,2],a:[3,20],b:[23.5,5],c:[29,9],d:[38.5,3.5],flat:[42.3,3],hid:[45.3,2.6],out:[48,3]};
   return (g,t)=>{
-    base(g);g.save();g.translate(W/2,H/2);g.scale(k,k);g.translate(-981,-620); /* 981,620: the middle of the drawing */g.lineCap=g.lineJoin='round';
+    base(g);g.save();g.translate(mid,H/2);g.scale(k,k);g.translate(-981,-620); /* 981,620: the middle of the drawing */g.lineCap=g.lineJoin='round';
     t/=SLOW;const n=Math.floor(t/T),u=t-n*T,R=look(n),out=1-ss(T-3.5,T-.8,u),at=q=>clamp((u-S[q][0])/S[q][1]),done=q=>u>S[q][0]+S[q][1],on=q=>u>=S[q][0]&&!done(q),see=ss(0,1,at('im'))*out;
     // the wiring, always there
     const wire=(c,a,w,f)=>{g.strokeStyle=rgba(c,a);g.lineWidth=w;g.beginPath();f();g.stroke()},dim=th.dark?.20:.30;
     const im=X.im,ax=X.a,bx=X.b,cx=X.c,dx=X.d,KX=684;
     for(let i=0;i<NK;i++){const y=yy(i,NK,ax[2]);wire(hue[i],dim+.10,1.2,()=>{curve(g,im[0]+im[1]/2+5,cy,KX-24,y);g.moveTo(KX+24,y);g.lineTo(ax[0]-ax[1]/2-5,y);g.moveTo(ax[0]+ax[1]/2+5,y);g.lineTo(bx[0]-bx[1]/2-5,y)})}
     for(let f=0;f<NF;f++){const y=yy(f,NF,cx[2]);for(const i of MIX[f])wire(hue[i],dim,1.1,()=>curve(g,bx[0]+bx[1]/2+5,yy(i,NK,bx[2]),cx[0]-cx[1]/2-5,y));wire(hue2[f],dim+.08,1.1,()=>{g.moveTo(cx[0]+cx[1]/2+5,y);g.lineTo(dx[0]-dx[1]/2-5,y)})}
-    const FH=512,fy=i=>cy-FH/2+(i+.5)*FH/96,hy=j=>yy(j,HID,lap?30:34)+low,oy=d=>yy(d,10,33)+low;
+    const FH=512,fy=i=>cy-FH/2+(i+.5)*FH/96,hy=j=>yy(j,HID,34),oy=d=>yy(d,10,33);
     for(let f=0;f<NF;f++)wire(hue2[f],dim,1.1,()=>{const y=yy(f,NF,dx[2]);curve(g,dx[0]+dx[1]/2+5,y-14,X.flat-6,fy(f*16+1));curve(g,dx[0]+dx[1]/2+5,y+14,X.flat-6,fy(f*16+14))});
     wire(th.line,th.dark?.13:.20,.9,()=>{for(let j=0;j<HID;j++){for(let f=0;f<NF;f++)curve(g,X.flat+7,fy(f*16+8),X.hid-9,hy(j));for(let d=0;d<10;d++)if(hash(j,d,5)>.35)curve(g,X.hid+9,hy(j),X.out-9,oy(d))}});
     // the picture
@@ -467,7 +470,7 @@ function convolution(W,H,th){
       if(hi){g.font=`600 14px ${MONO}`;g.fillStyle=rgba(th.ink,.9*hi);g.fillText(Math.round(100*R.p[d])+'%',X.out+97,y+1)}}
     // names of the steps; the one at work stands out
     const act=[on('im'),on('a'),on('b'),on('c'),on('d'),on('flat'),on('hid'),on('out')];g.textAlign='center';ST.forEach(([x,a,b],i)=>{const y=i%2&&i>3?952:952,s=i>3&&i<7?12.5:14;g.font=`600 ${s}px ${MONO}`;g.fillStyle=rgba(act[i]?lift(th,th.cs[0],.25):th.ink,act[i]?1:.58+soft);g.fillText(a,x,y);g.font=`400 ${s-2}px ${MONO}`;g.fillStyle=rgba(th.ink,.40+soft);g.fillText(b,x,y+18)});
-    const gi=u<3?0:u<29?1:u<42.3?2:3;GROUP.forEach(([x,a],i)=>{g.font=`${i===gi?600:400} 16px ${MONO}`;g.fillStyle=rgba(i===gi?lift(th,th.cs[i],.25):th.ink,i===gi?1:.45+soft);g.fillText(a,x,i===3?808+low:272)});
+    const gi=u<3?0:u<29?1:u<42.3?2:3;GROUP.forEach(([x,a],i)=>{g.font=`${i===gi?600:400} 16px ${MONO}`;g.fillStyle=rgba(i===gi?lift(th,th.cs[i],.25):th.ink,i===gi?1:.45+soft);g.fillText(a,x,i===3?808:272)});
     g.restore();
   }}
 
@@ -540,7 +543,7 @@ function show(cv,name,theme,{still=null,start=6,fps=30}={}){
   const fit=()=>{const r=Math.min(devicePixelRatio||1,2);cv.width=Math.max(2,Math.round(cv.clientWidth*r));cv.height=Math.max(2,Math.round(cv.clientHeight*r));k=cv.height/1080;W=cv.width/k;
     if(name==='bits'){draw=draw||bits(W,1080,th,cv)}else{g=g||cv.getContext('2d',{alpha:false});draw=SCENES[name](W,1080,th)}last=-1e9;if(still!==null)paint(still)};
   const paint=t=>{if(g){g.setTransform(k,0,0,k,0,0);g.globalAlpha=1}draw(g,t)};
-  fit();const ro=new ResizeObserver(fit);ro.observe(cv);const t0=performance.now();
+  fit();let rest;const ro=new ResizeObserver(()=>{const r=Math.min(devicePixelRatio||1,2);if(cv.width===Math.max(2,Math.round(cv.clientWidth*r))&&cv.height===Math.max(2,Math.round(cv.clientHeight*r)))return;clearTimeout(rest);rest=setTimeout(fit,300)});ro.observe(cv);const t0=performance.now();
   if(still===null){const loop=n=>{if(stop)return;requestAnimationFrame(loop);if(n-last<1000/fps-3)return;last=n;paint((n-t0)/1000+start)};requestAnimationFrame(loop)}
   return {paint,end(){stop=true;ro.disconnect()}}}
 

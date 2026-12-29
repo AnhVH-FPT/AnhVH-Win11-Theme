@@ -7,5 +7,5 @@ function Make($out, [string[]]$more) {
   if ($LASTEXITCODE) { throw "the build of $out failed" }; "built: tools\$out"
 }
 Make 'button\theme-button.exe' '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\button\theme-button.cs"
-Make 'panel\theme-panel.exe' '/r:System.Web.Extensions.dll', "$PSScriptRoot\panel\theme-panel.cs", "$PSScriptRoot\panel\watch.cs"
-Make 'chooser\theme-chooser.exe' "/win32icon:$PSScriptRoot\chooser\chooser.ico", "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\chooser\chooser.cs"
+Make 'panel\theme-panel.exe' '/r:System.Web.Extensions.dll', '/r:System.Drawing.dll', "/r:$net\WPF\UIAutomationClient.dll", "/r:$net\WPF\UIAutomationTypes.dll", "/r:$net\WPF\WindowsBase.dll", "$PSScriptRoot\panel\theme-panel.cs", "$PSScriptRoot\panel\watch.cs", "$PSScriptRoot\panel\top.cs", "$PSScriptRoot\panel\notes.cs", "$PSScriptRoot\panel\research.cs"
+Make 'chooser\theme-chooser.exe' "/win32icon:$PSScriptRoot\chooser\chooser.ico", "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\chooser\chooser.cs", "$PSScriptRoot\chooser\desk-icons.cs"

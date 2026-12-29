@@ -1,0 +1,11 @@
+id: "@descent/do-tasks"
+metadata: { displayName: "Descent: Task Manager" }
+icon: LuActivity
+target: "@seelen/fancy-toolbar"
+plugin:
+  template: |-
+    return Icon({ name: "LuActivity", style: { color: "var(--d-violet)" } });
+  tooltip: |-
+    return "Mở Task Manager"
+  onClickV2: |-
+    open("Taskmgr.exe")

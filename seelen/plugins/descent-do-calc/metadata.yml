@@ -1,0 +1,11 @@
+id: "@descent/do-calc"
+metadata: { displayName: "Descent: máy tính" }
+icon: LuCalculator
+target: "@seelen/fancy-toolbar"
+plugin:
+  template: |-
+    return Icon({ name: "LuCalculator", style: { color: "var(--d-blue)" } });
+  tooltip: |-
+    return "Mở máy tính"
+  onClickV2: |-
+    open("calc.exe")

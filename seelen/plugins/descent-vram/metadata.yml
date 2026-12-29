@@ -14,3 +14,4 @@ plugin:
   tooltip: |-
     const main = gpus.reduce((best, gpu) => gpu.dedicatedMemoryTotal > best.dedicatedMemoryTotal ? gpu : best, gpus[0]);
     return "VRAM " + main.name;
+  onClickV2: trigger("@descent/top-vram")

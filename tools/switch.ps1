@@ -1,9 +1,10 @@
 ﻿# Light or dark, and which wallpaper: the wallpaper, the taskbar colour of Windows and the Descent theme of Seelen UI together.
 #   switch.ps1 -Mode light     one of them now (also dark); stays until the other one is chosen
 #   switch.ps1 -Set Neural -Kind still    another set of pictures, moving or still (the chooser on the dock calls this); kept in state\wallpaper.txt
-#   switch.ps1 -Mode check     gives the wallpaper to screens that have none, as after another one was plugged in
+#   switch.ps1 -Mode check     gives the wallpaper to screens that have none, as after another one was plugged in, and leaves the others alone;
+#                              with -NewScreen (theme-panel.exe, when the screens change) also to one that still shows an earlier wallpaper
 #   switch.ps1                 the same, and starts the button and the panel; changes by the clock if "byClock" in config.json is true
-param([ValidateSet('auto','check','light','dark')][string]$Mode = 'auto', [switch]$NoButton, [string]$Set, [ValidateSet('','moving','still')][string]$Kind)
+param([ValidateSet('auto','check','light','dark')][string]$Mode = 'auto', [switch]$NoButton, [string]$Set, [ValidateSet('','moving','still')][string]$Kind, [switch]$NewScreen)
 $ErrorActionPreference = 'Stop'
 
 . "$PSScriptRoot\common.ps1"
@@ -18,8 +19,21 @@ $kept = @(if (Test-Path $choice) { Get-Content $choice }); $switch = $Set -or $K
 if (-not $Set) { $Set = if ($kept[0]) { $kept[0] } else { 'Descent' } }
 if (-not $Kind) { $Kind = if ($kept[1] -eq 'still') { 'still' } else { 'moving' } }
 $Light = "$Set light"; $Dark = "$Set dark"
+. "$PSScriptRoot\screens.ps1"
+$StartAt = 6                                             # the moment every moving wallpaper starts with (scenes.js: show)
+$StillAt = if ($Set -eq 'Convolution') { 53 } else { 6 } # the moment to show when nothing moves
 $exe = Get-Lively; if (-not $exe) { $Kind = 'still' } # nothing to move it with
 if ($switch -and $Mode -eq 'auto') { $Mode = Get-Now; $NoButton = $true }
+
+# Effects switched off for a game (effects.ps1): start nothing. Signing in anew starts Seelen by itself, and that ends it.
+$quiet = $false; $offFile = "$State\effects.off"
+if (Test-Path $offFile) {
+  if ($Mode -eq 'auto') {
+    $new = ((Get-Date) - (Get-Process explorer | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalMinutes -lt 3
+    for ($i = 0; $new -and $i -lt 60 -and -not (Get-Process seelen-ui -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+  }
+  if (Get-Process seelen-ui -ErrorAction SilentlyContinue) { Remove-Item $offFile } elseif ($Mode -in 'auto', 'check') { return } else { $quiet = $true; $NoButton = $true }
+}
 
 # The button on the bar. Started through Explorer, so that it outlives this task.
 $button = "$PSScriptRoot\button\theme-button.exe"
@@ -39,19 +53,27 @@ $figures = "$PSScriptRoot\panel\theme-panel.exe"
 if ((Test-Path $figures) -and (Get-Process seelen-ui -ErrorAction SilentlyContinue) -and -not (Get-Process theme-panel -ErrorAction SilentlyContinue)) { explorer.exe $figures }
 if ($Mode -eq 'auto' -and -not $ByClock) { $Mode = 'check' }
 if ($Mode -eq 'check') {
-  if ($Kind -eq 'still') { return } # Windows itself puts a still picture on every screen
-  # Lively keeps a wallpaper for each screen it knows. One it has not seen shows whatever lies below.
-  Add-Type 'using System;using System.Collections.Generic;using System.Runtime.InteropServices;public class Screens{[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct D{public int cb;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string name;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string text;public int flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string id;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string key;}[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool EnumDisplayDevices(string d,uint i,ref D o,uint f);public static string[] Ids(){var l=new List<string>();for(uint i=0;;i++){var a=new D();a.cb=Marshal.SizeOf(a);if(!EnumDisplayDevices(null,i,ref a,0))break;if((a.flags&1)==0)continue;for(uint j=0;;j++){var m=new D();m.cb=Marshal.SizeOf(m);if(!EnumDisplayDevices(a.name,j,ref m,1))break;if((m.flags&1)!=0)l.Add(m.id);}}return l.ToArray();}}'
-  function Missing { $run = @(Get-CimInstance Win32_Process -Filter "Name like 'Lively.Player%'" | ForEach-Object CommandLine) -join ' '; @([Screens]::Ids() | Where-Object { $run.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -lt 0 }) }
-  # After signing in Lively comes late and then puts up what it remembers: give it time.
-  for ($i = 0; $i -lt 60; $i++) {
-    if (-not (Missing).Count) { return }
+  # Only what is missing: a screen that already shows its wallpaper is left alone, so nothing is loaded twice.
+  $name = if ((Get-Now) -eq 'light') { $Light } else { $Dark }; $began = Get-Date
+  function Icons { if ($NewScreen -and (Test-Path "$State\icons.on")) { try { & "$PSScriptRoot\icons.ps1" -IfNeeded | Out-Null } catch { Say "icons: $($_.Exception.Message)" } } } # Windows moves them when the screens change
+  if ($Kind -eq 'moving' -or $Set -eq 'Convolution') { try { [void](Set-Stills $name $(if ($Kind -eq 'still') { $StillAt } else { $StartAt })) } catch { Say "stills: $($_.Exception.Message)" } }
+  # Windows itself keeps a still picture; Lively may remember a moving one for a screen it knows.
+  if ($Kind -eq 'still') { if ($NewScreen -and (Get-Process Lively.Player* -ErrorAction SilentlyContinue)) { & $exe closewp --monitor -1 }; Icons; return }
+  $lib = "$env:LOCALAPPDATA\Lively Wallpaper\Library\wallpapers\cs-" + $name.ToLower().Replace(' ', '-')
+  function Missing { @(Get-Screens $(if ($NewScreen) { "$lib\" }) | Where-Object { -not $_.Players.Count }) }
+  # Lively puts up by itself what it remembers for a screen: give it a moment, and more after signing in, when it comes late.
+  for ($i = 0; $i -lt 120; $i++) {
+    if (-not (Missing).Count) { Icons; return }
     $l = Get-Process Lively -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($l -and ((Get-Date) - $l.StartTime).TotalSeconds -gt 30) { break }
-    Start-Sleep 2
+    if ($l -and $i -ge 5 -and ((Get-Date) - $l.StartTime).TotalSeconds -gt 30) { break }
+    Start-Sleep 1
   }
-  $gone = Missing; if (-not $gone.Count) { return }
-  Say "no wallpaper on: $(($gone | ForEach-Object { $_.Split('#')[1] }) -join ', ')"
+  if ((Get-Process Lively -ErrorAction SilentlyContinue) -and (Test-Path $lib)) {
+    $gone = Missing
+    foreach ($s in $gone) { & $exe setwp --file $lib --monitor $s.Number; for ($i = 0; $i -lt 16; $i++) { Start-Sleep -Milliseconds 500; if (@(Get-Screens "$lib\" | Where-Object { $_.Device -eq $s.Device -and $_.Players.Count }).Count) { break } }; Start-Sleep 1 }
+    if (-not (Missing).Count) { Say "wallpaper added on $(($gone | ForEach-Object { "$($_.W)x$($_.H)" }) -join ', '), $([int]((Get-Date) - $began).TotalSeconds) s"; Icons; return }
+  }
+  Say 'no wallpaper on some screen: all of them anew'
   $Mode = Get-Now
 }
 
@@ -72,7 +94,10 @@ try {
 
   # 1. The still picture. Under a moving one it shows until Lively has started.
   $still = "$pics\still\$name.jpg"
-  & "$PSScriptRoot\set-wall.ps1" -Path $still | Out-Null
+  # For each screen the one of the same layout as the moving wallpaper, so that nothing jumps when that comes. Not for sets whose best still is the 4K one.
+  $fits = $false
+  if ($Kind -eq 'moving' -or $Set -eq 'Convolution') { try { $fits = Set-Stills $name $(if ($Kind -eq 'still' -or $quiet) { $StillAt } else { $StartAt }) } catch { Say "stills: $($_.Exception.Message)" } }
+  if (-not $fits) { & "$PSScriptRoot\set-wall.ps1" -Path $still | Out-Null }
 
   Add-Type 'using System;using System.Runtime.InteropServices;public class Tell2{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,string l,uint f,uint t,out IntPtr r);}'
   $r = [IntPtr]::Zero
@@ -87,7 +112,7 @@ try {
 
   # 3. The moving picture. After signing in Lively may need a moment.
   $lib = "$env:LOCALAPPDATA\Lively Wallpaper\Library\wallpapers\cs-" + $name.ToLower().Replace(' ', '-')
-  if ($Kind -eq 'still') {
+  if ($quiet) { Say 'effects are off: the still picture only' } elseif ($Kind -eq 'still') {
     # Nothing left to draw: Lively lets go of its players and of the memory they had on the graphics card.
     if (Get-Process Lively -ErrorAction SilentlyContinue) { & $exe closewp --monitor -1 }
   } else {

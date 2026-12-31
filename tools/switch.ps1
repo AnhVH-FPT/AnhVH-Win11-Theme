@@ -32,6 +32,7 @@ if ($Mode -eq 'auto' -and (Test-Path $Exe) -and -not (Test-Dock)) {
   Add-Type 'using System;using System.Runtime.InteropServices;public class Bar0{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);}'
   for ($i = 0; $i -lt 150 -and [Bar0]::FindWindow('Shell_TrayWnd', $null) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
   try { Start-Dock } catch { Say $_.Exception.Message }
+  Start-Lively # its own start with Windows is off (install.ps1)
 }
 $quiet = $false; $new = $false; $offFile = "$State\effects.off"
 if (Test-Path $offFile) {
@@ -132,7 +133,7 @@ try {
     foreach ($try in 1..2) {
       foreach ($n in 1..[System.Windows.Forms.Screen]::AllScreens.Count) { if (Get-Process Lively -ErrorAction SilentlyContinue) { & $exe setwp --file $lib --monitor $n; Start-Sleep 4 } }
       if (Get-Process Lively -ErrorAction SilentlyContinue) { break }
-      Say 'Lively had crashed: started again'; explorer.exe $exe; Start-Sleep 12
+      Say 'Lively had crashed: started again'; Start-Lively; Start-Sleep 12
     }
   } else { Say 'Lively is not running: only the still picture was changed' }
   }

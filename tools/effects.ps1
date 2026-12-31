@@ -25,7 +25,7 @@ try {
     Say 'effects off'
   } else {
     $was = @(Get-Content $flag -ErrorAction SilentlyContinue); Remove-Item $flag -ErrorAction SilentlyContinue
-    if ($lively -and $was -notcontains 'lively=0' -and -not (Running Lively)) { explorer.exe $lively }
+    if ($was -notcontains 'lively=0') { Start-Lively }
     Start-Dock
     Start-Sleep 5
     # Wallpaper, theme, button and panel, all by the script that always does it.

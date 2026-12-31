@@ -10,6 +10,7 @@ use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::{rect, Rect};
+use smooth_platform::media::Cmd;
 
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
@@ -113,14 +114,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
-                (
-                    format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
-                    match &t.to {
-                        To::Sender => Act::NoteOpen(t.note.id),
-                        To::Thread(id) => Act::Agent(id.clone()),
-                        To::Update => Act::Open(What::Update),
-                    },
-                )
+                said(t)
             }
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
@@ -190,6 +184,7 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
     });
 }
 
+const CLOUD: char = '\u{E753}';
 pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
     match s {
         Sky::Clear if day => "☀️",
@@ -285,7 +280,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if let Some(w) = &st.weather {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                    let sky = sky_glyph(w.sky, w.day);
+                    f.add(f.sh.measure(sky, 14.0, 400, None).0.ceil() + 1.0, |ui, r| {
+                        // The coloured one is white and gets lost on a white page.
+                        if !ui.c.dark && matches!(sky, "☁️" | "🌫️") {
+                            ui.p.icon(CLOUD, r, 15.0, ui.c.dim);
+                        } else {
+                            ui.text(sky, r, 14.0, 400, ui.c.text);
+                        }
+                    });
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
@@ -311,7 +314,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+            let (name, opens) = if st.cfg.home.calendar_apart { (tr("Calendar"), What::Calendar) } else { (tr("Home"), What::Home) };
+            chunk(f, name, now, Act::Toggle(opens), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
@@ -599,9 +603,8 @@ fn pill(f: &mut Flow, st: &State) {
                 }
             });
             f.gap(10.0);
-            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
-            f.add(shown, |ui, r| {
+            // Always as wide, so that the buttons stay under the pointer from one song to the next.
+            f.add(SONG_W, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
@@ -614,9 +617,21 @@ fn pill(f: &mut Flow, st: &State) {
                     ui.text(&t.artist, a, 11.5, 400, c.dim);
                 }
             });
-            f.gap(14.0);
-            f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
-            f.gap(16.0);
+            f.gap(8.0);
+            let play = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
+            let keys = [(g::PREV, tr("Previous"), Cmd::Prev, t.can_prev), (play.0, play.1, Cmd::Toggle, true), (g::NEXT, tr("Next"), Cmd::Next, t.can_next)];
+            for (glyph, label, cmd, can) in keys {
+                f.add(28.0, |ui, r| {
+                    let r = r.center(28.0, 28.0);
+                    if can {
+                        ui.p.icon(glyph, r, 13.0, c.text);
+                        ui.spot(r, label, 14.0, Act::Media(cmd));
+                    } else {
+                        ui.p.icon(glyph, r, 13.0, c.faint);
+                    }
+                });
+            }
+            f.gap(9.0);
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
@@ -650,26 +665,8 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
-            f.gap(16.0);
-            f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
-                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
-                Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
-                None => ui.p.icon(g::BELL, r, 20.0, c.dim),
-            });
-            f.gap(13.0);
-            let body = n.body.replace('\n', " · ");
-            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
-            f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
-            });
-            f.gap(8.0);
-            f.add(30.0, |ui, r| {
-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-            });
-            f.gap(12.0);
+            let Some(t) = &st.toast else { return };
+            message(f, t);
         }
         Pill::Shot => {
             let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
@@ -709,7 +706,9 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(16.0);
             f.icon(volume_glyph(st), 16.0, c.text);
             f.gap(12.0);
-            f.add(130.0, |ui, r| {
+            // As wide as the player it may stand in for, so that nothing else moves.
+            let rest = 72.0 + f.sh.measure("100%", 13.0, 600, None).0.ceil();
+            f.add(PLAYER_W - rest, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
                 ui.p.fill(b, 3.0, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(if v > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);
@@ -730,6 +729,74 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
         }
     }
+}
+
+/// The words about a song, and all of the player around them.
+const SONG_W: f32 = 118.0;
+const PLAYER_W: f32 = SONG_W + 149.0;
+
+/// What a notification says in words, and where a click on it leads.
+fn said(t: &Toast) -> (String, Act) {
+    (
+        format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
+        match &t.to {
+            To::Sender => Act::NoteOpen(t.note.id),
+            To::Thread(id) => Act::Agent(id.clone()),
+            To::Update => Act::Open(What::Update),
+        },
+    )
+}
+/// A notification in one line of glass: who, what, and a way to be rid of it.
+fn message(f: &mut Flow, t: &Toast) {
+    let (n, c) = (&t.note, f.c);
+    f.gap(16.0);
+    f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
+        Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+        None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
+        None => ui.p.icon(g::BELL, r, 20.0, c.dim),
+    });
+    f.gap(13.0);
+    let body = n.body.replace('\n', " · ");
+    let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+    f.add(w, |ui, r| {
+        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
+        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+    });
+    f.gap(8.0);
+    f.add(30.0, |ui, r| {
+        ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+    });
+    f.gap(12.0);
+}
+
+const NOTICE_H: f32 = 62.0;
+const DROP: (f32, f32) = (104.0, 28.0);
+/// The island of a notification: a drop first, then all of it, and a drop again.
+pub fn notice_size(st: &State, sh: &Shared) -> (f32, f32) {
+    let Some(t) = st.notice().filter(|_| !st.notice_drop()) else { return DROP };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: NOTICE_H };
+    message(&mut f, t);
+    (f.x.ceil(), NOTICE_H)
+}
+pub fn notice(ui: &mut Ui) {
+    let (st, c, a) = (ui.st, ui.c, ui.p.area());
+    let Some(t) = st.notice() else { return };
+    let (label, act) = said(t);
+    ui.spot(a, &label, a.h / 2.0, act);
+    if st.notice_drop() {
+        let mut r = a.inset(9.0, 0.0);
+        let face = r.cut_left(16.0).center(16.0, 16.0);
+        if t.note.aumid.is_empty() {
+            ui.p.icon(g::BELL, face, 13.0, c.dim);
+        } else {
+            ui.sender(&t.note, face);
+        }
+        ui.p.circle(a.right() - 15.0, a.cy(), 3.5, c.accent);
+        return;
+    }
+    let sh = ui.p.shared();
+    message(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h: a.h }, t);
 }
 
 /// `482913` → `482 913`.

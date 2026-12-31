@@ -58,7 +58,14 @@ Step 'Building the small programs'; Stop-Mine; & "$tools\build.ps1"
 Step 'Dock, bar and panels'; & "$tools\dock.ps1" -GetRust:$GetRust
 Remove-Item "$State\button.off", "$State\plain.txt", "$State\effects.off" -ErrorAction SilentlyContinue
 if (-not $Mode) { $Mode = if (Test-Path "$State\wallpaper.txt") { Get-Now } else { 'dark' } }
-if (-not $NoAutostart) { Step 'Start with Windows'; & "$tools\autostart.ps1" }
+if (-not $NoAutostart) {
+  Step 'Start with Windows'; & "$tools\autostart.ps1"
+  # The task opens Lively too, on the graphics card inside the processor: its own start would put it on the other one.
+  if (Set-LivelyStart $false) { Put "$State\lively-start.on" '' }
+}
+# Lively may be open without that: open it anew.
+if (Get-Process Lively -ErrorAction SilentlyContinue) { & (Get-Lively) app --shutdown true; for ($i = 0; $i -lt 40 -and (Get-Process Lively -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 400 } }
+Start-Lively
 Step 'Wallpaper'
 $kept = @(if (Test-Path "$State\wallpaper.txt") { Get-Content "$State\wallpaper.txt" })
 if (-not $Wallpaper) { $Wallpaper = if ($kept[0]) { $kept[0] } else { 'Descent' } }

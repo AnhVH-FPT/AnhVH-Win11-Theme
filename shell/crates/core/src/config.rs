@@ -180,12 +180,16 @@ pub struct Look {
     pub album_colour: bool,
     /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. What is
     /// behind a colour is not blurred.
+    /// The bar takes the colour of what lies behind it, a program or the wallpaper, in place of the two below.
+    pub bar_follow: bool,
     pub bar_dark: String,
     pub bar_light: String,
-    /// How solid that colour is: 0.3 (clear) – 1.0 (nothing shows through).
+    /// How solid that colour is: 0.0 (clear) – 1.0 (nothing shows through).
     pub bar_opacity: f32,
     /// Shadows under the bar. Panels and menus always have theirs.
     pub bar_shadow: bool,
+    /// The islands change their size, and notifications come and go, in motion even while Windows has animations switched off.
+    pub lively: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -244,6 +248,8 @@ pub struct Home {
     pub todo: bool,
     pub notifications: bool,
     pub calendar: bool,
+    /// The clock opens a calendar of its own, with the whole month, and the home panel goes without.
+    pub calendar_apart: bool,
     pub focus_minutes: i64,
 }
 
@@ -269,6 +275,8 @@ pub struct SearchCfg {
 pub struct Alerts {
     pub do_not_disturb: bool,
     pub in_pill: bool,
+    /// What the pill would say comes up in an island of its own, at the edge across from the bar, in place of the window of Windows.
+    pub island: bool,
     pub codes: bool,
     pub seconds: u32,
     pub agents: Agents,
@@ -340,10 +348,12 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
+            bar_follow: false,
             bar_dark: String::new(),
             bar_light: String::new(),
             bar_opacity: 1.0,
             bar_shadow: true,
+            lively: false,
         }
     }
 }
@@ -373,7 +383,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, calendar_apart: false, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -388,7 +398,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, island: false, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -472,7 +482,7 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
-        self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.3, 1.0) } else { 1.0 };
+        self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.0, 1.0) } else { 1.0 };
         for c in [&mut self.look.bar_dark, &mut self.look.bar_light] {
             if Color::parse(c).is_none() {
                 c.clear();
@@ -527,7 +537,7 @@ mod tests {
         assert_eq!((c.look.bar_dark.as_str(), c.look.bar_light.as_str(), c.look.bar_shadow), ("#1c2143", "", false));
         let c = Config::parse("");
         assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow && c.look.bar_opacity == 1.0);
-        assert_eq!(Config::parse("[look]\nbar_opacity = 0.0").look.bar_opacity, 0.3);
+        assert_eq!(Config::parse("[look]\nbar_opacity = -0.5").look.bar_opacity, 0.0);
     }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {

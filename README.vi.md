@@ -32,8 +32,8 @@ Bộ giao diện Windows 11 cho người viết code và nghiên cứu AI: thanh
 |---|---|
 | **Thanh trên** | Ở góc trên bên phải: một hàng nút nhanh (chụp màn hình, terminal, thư mục Tải xuống, Task Manager, máy tính, mạng, âm thanh, nguồn) và một hàng số liệu GPU, VRAM, CPU, RAM, tốc độ mạng và ổ đĩa. Thanh nằm trên hình nền như các bảng, cửa sổ mở lên sẽ che nó |
 | **5 chương trình tốn nhất** | Bấm vào số GPU, VRAM, CPU hoặc RAM để xem 5 chương trình dùng nhiều nhất |
-| **Dock** | Hiện desktop, các ứng dụng, nút "Chỉnh sửa giao diện", nhạc và lời chào, thời tiết, mạng, âm thanh, pin, ngày và giờ. Dock thay cho taskbar và tự nhường chỗ cho cửa sổ |
-| **Thông báo** | Hiện ở giữa mép trên, không đè lên dock |
+| **Dock** | Hiện desktop, các ứng dụng, nút "Chỉnh sửa giao diện", trình phát nhạc (ảnh bìa, tên bài, nút lùi, phát/dừng, tiến; khi chỉnh âm lượng cũng hiện ở đó), thời tiết, mạng, âm thanh, pin, ngày và giờ. Dock trong suốt: nhìn thấy hình nền phía sau, còn cửa sổ phía sau được làm mờ nhẹ, chữ tự đổi đen hoặc trắng cho dễ đọc. Bấm đồng hồ để mở lịch cả tháng. Dock thay cho taskbar và tự nhường chỗ cho cửa sổ |
+| **Thông báo** | Đảo thông báo ở giữa mép trên: một giọt nhỏ nở ra thành thông báo rồi tự thu lại sau vài giây. Bấm vào để mở ứng dụng, bấm X để bỏ. Đảo thay khung thông báo của Windows nên không có ô trả lời nhanh; báo thức, lời nhắc và cuộc gọi vẫn dùng khung của Windows để có đủ nút |
 | **Thời tiết** | 24 giờ tới và các ngày tiếp theo ở nơi bạn chọn |
 | **Bảng nghiên cứu** | Với từng dự án: giai đoạn, kết quả mới nhất, bước tiếp theo và việc chờ bạn quyết định. Nghiên cứu đã hoàn thành nằm bên dưới. Xem [docs/research-panel.md](docs/research-panel.md) (tiếng Anh) |
 | **Bảng Claude Code** | 5 phiên gần nhất của Claude Desktop (tab Code) kèm tiến độ. Bấm để mở phiên |
@@ -114,7 +114,7 @@ winget install --id rocksdanister.LivelyWallpaper -e
 
 ### Bước 3. Mở Lively một lần
 
-Mở **Lively Wallpaper** từ menu Start, làm xong các bước chào mừng và để bật tùy chọn khởi động cùng Windows.
+Mở **Lively Wallpaper** từ menu Start, làm xong các bước chào mừng và để bật tùy chọn khởi động cùng Windows. Sau đó bộ cài để theme mở Lively, nhờ vậy hình nền động được vẽ bằng card đồ họa tích hợp trong CPU, nếu máy có. Trên một laptop có card NVIDIA, hình nền chỉ còn dùng khoảng 50 MB VRAM thay vì 260 MB. Nếu bạn tự mở Lively từ menu Start, nó dùng card do Windows chọn.
 
 ### Bước 4. Kiểm tra máy
 
@@ -251,7 +251,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Nơi xem thời tiết | `install.ps1 -City "..."`, hoặc `town` trong `config.json` | `install.ps1` |
 | Tự đổi tối/sáng theo giờ | `"byClock": true`, `dayStarts`, `nightStarts` trong `config.json` | `install.ps1` |
-| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; `bar_dark`, `bar_light` trong `tools/dock.ps1` cho dock, `bar_opacity` ở đó là độ đặc của nền dock (0.3 rất trong, 1.0 đặc hẳn) | `install.ps1` |
+| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; dock trong suốt: `bar_opacity` trong `tools/dock.ps1` cho nó màu nền trở lại (0 trong suốt, 1.0 đặc hẳn), lấy theo thứ phía sau, hoặc theo `bar_dark`, `bar_light` khi tắt `bar_follow` | `install.ps1` |
 | Nút và hình dáng thanh trên | `widgets/bar.js`, `bar.css` | `install.ps1` |
 | Các mục trên dock, cỡ dock | Cài đặt của dock | không cần |
 | Chương trình của dock | `shell/` (Rust) | `install.ps1` |
@@ -280,7 +280,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
 
 Gỡ xong mới xóa thư mục. Lưu ý:
 
-- Lively không bị gỡ.
+- Lively không bị gỡ, và lại tự khởi động cùng Windows nếu trước đó đã như vậy.
 - Cài đặt của dock và những file bạn để trên kệ của dock vẫn nằm trong `%LOCALAPPDATA%\AnhVH Theme`. Không cần nữa thì bạn tự xóa thư mục đó.
 - Hình nền cũ chỉ trở lại nếu file ảnh còn ở chỗ cũ.
 

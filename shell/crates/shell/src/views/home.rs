@@ -21,7 +21,11 @@ fn tab(st: &State) -> Option<Tab> {
     let t = tabs(st);
     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
 }
-fn weeks(st: &State) -> usize {
+fn weeks(st: &State, whole: bool) -> usize {
+    if whole {
+        // Always as high, so that the arrows stay under the pointer.
+        return 6;
+    }
     if !st.month {
         return 1;
     }
@@ -50,8 +54,8 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if tab(st).is_some() {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
-    if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+    if h.calendar && !h.calendar_apart {
+        y += 34.0 + 22.0 + weeks(st, false) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
 }
@@ -123,9 +127,32 @@ pub fn draw(ui: &mut Ui) {
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
-    if h.calendar {
-        calendar(ui, a);
+    if h.calendar && !h.calendar_apart {
+        calendar(ui, a, false);
     }
+}
+
+const DAY: f32 = 44.0;
+pub fn month_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let y = PAD + 50.0 + 14.0 + 34.0 + 6.0 + 22.0 + 6.0 * DAY + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD;
+    (W - 36.0, y.min(ctx.h - 24.0))
+}
+/// The panel of the clock: a month in full, and the chosen day.
+pub fn month(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let mut head = a.cut_top(50.0);
+    a.cut_top(14.0);
+    let time = st.clock(minutes(st.now));
+    let w = ui.p.measure(&time, 34.0, 600) + 6.0;
+    ui.right(&time, head.cut_right(w), 34.0, 600, c.text);
+    head.cut_right(10.0);
+    // "Thursday, 31 December": the day of the week stands out.
+    let long = capital(&long_date(st.today()));
+    let (day, rest) = long.split_once(", ").unwrap_or((&long, ""));
+    ui.text(day, rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
+    ui.text(&capital(rest), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    calendar(ui, a, true);
 }
 
 fn player_target(st: &State, source: &str) -> Option<Act> {
@@ -351,12 +378,13 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-fn calendar(ui: &mut Ui, mut a: Rect) {
+fn calendar(ui: &mut Ui, mut a: Rect, whole: bool) {
     let (st, c) = (ui.st, ui.c);
+    let by_month = whole || st.month;
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
-    let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
+    let step = |n: i64| Act::Day(if by_month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
     if st.day != today {
@@ -365,17 +393,22 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     let title = smooth_core::i18n::month_year(st.day);
     let w = ui.p.measure(&title, 14.0, 600) + 34.0;
     let mut t = head.cut_left(w);
-    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
-    ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
+    if !whole {
+        ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+        ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
+    }
     ui.text(&title, t, 14.0, 600, c.text);
+    if whole {
+        a.cut_top(6.0);
+    }
 
-    let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
+    let first = if by_month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
     }
-    for week in 0..weeks(st) {
-        for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
+    for week in 0..weeks(st, whole) {
+        for (i, r) in a.cut_top(if whole { DAY } else { 40.0 }).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
@@ -386,7 +419,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             }
             let col = if on {
                 c.on_accent
-            } else if st.month && d.m != st.day.m {
+            } else if by_month && d.m != st.day.m {
                 c.faint
             } else {
                 c.text

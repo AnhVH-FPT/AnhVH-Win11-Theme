@@ -2,7 +2,7 @@
 use crate::sqlite::Db;
 use crate::Post;
 use smooth_core::looks::Looks;
-use smooth_core::toast::{face, lines, link, Face};
+use smooth_core::toast::{face, lines, link, stays, Face};
 use std::collections::HashSet;
 use std::ffi::CStr;
 use std::fs::File;
@@ -25,6 +25,8 @@ pub struct Note {
     pub face: Option<Face>,
     /// Where a click leads, when the notification says so itself.
     pub link: Option<String>,
+    /// It has to be answered in the window of Windows.
+    pub stays: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -78,9 +80,15 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
             at: at.parse::<i64>().unwrap_or(0) / 10_000_000 - 11_644_473_600,
             face: face(&xml),
             link: link(&xml),
+            stays: stays(&xml),
         });
     }
     Some(out)
+}
+/// Which ones there are, from the same list. Asking Windows takes seconds, and it writes the whole list anew each time.
+fn listed() -> Option<Vec<u32>> {
+    let rows = Db::open(&database()?)?.rows(c"SELECT Id FROM Notification WHERE Type = 'toast' AND Id > ?1", 0)?;
+    Some(rows.into_iter().filter_map(|r| r.first()?.parse().ok()).collect())
 }
 /// The official way, in case the other one stops working.
 fn ask(n: &UserNotification) -> Result<Note> {
@@ -105,6 +113,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
         at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,
         face: None,
         link: None,
+        stays: false,
     })
 }
 
@@ -164,11 +173,23 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 looks.again();
                 continue;
             }
-            let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) else {
-                looks.again();
-                continue;
+            let official = || l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()).ok();
+            let ids: Vec<u32> = match listed() {
+                Some(ids) => ids,
+                // Windows is just writing it.
+                None if late < 5 => {
+                    late += 1;
+                    looks.again();
+                    continue;
+                }
+                None => {
+                    let Some(list) = official() else {
+                        looks.again();
+                        continue;
+                    };
+                    (&list).into_iter().filter_map(|n| n.Id().ok()).collect()
+                }
             };
-            let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
             still_gone(&mut gone, &ids, cleared);
             cleared = false;
             if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
@@ -181,7 +202,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     looks.again();
                     continue;
                 }
-                None => list.into_iter().filter_map(|n| ask(&n).ok()).collect(),
+                None => official().map_or(vec![], |list| list.into_iter().filter_map(|n| ask(&n).ok()).collect()),
             };
             // One that is not written down yet is there the next time. If it never is, that is that.
             late = if now.len() < ids.len() && late < 5 { late + 1 } else { 0 };
@@ -212,6 +233,29 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Both ways to the list, for comparison: `cargo test -p smooth-platform --lib -- --ignored --nocapture both_lists`
+    #[test]
+    #[ignore]
+    fn both_lists() {
+        use std::time::Instant;
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        let l = UserNotificationListener::Current().unwrap();
+        for _ in 0..3 {
+            let t = Instant::now();
+            let s = l.GetAccessStatus();
+            let status = t.elapsed();
+            let t = Instant::now();
+            let mut official: Vec<u32> = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()).map(|v| (&v).into_iter().filter_map(|n| n.Id().ok()).collect()).unwrap_or_default();
+            let asked = t.elapsed();
+            let t = Instant::now();
+            let mut ours = listed().unwrap();
+            let read = t.elapsed();
+            official.sort();
+            ours.sort();
+            println!("status {s:?} {status:?}, official {} {asked:?}, ours {} {read:?}, same {}", official.len(), ours.len(), official == ours);
+        }
+    }
 
     #[test]
     fn cleared_notifications_stay_gone_until_windows_drops_them() {

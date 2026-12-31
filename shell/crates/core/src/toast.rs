@@ -61,6 +61,15 @@ pub fn face(xml: &str) -> Option<Face> {
     None
 }
 
+/// An alarm, a reminder or a call: Windows leaves it there until it is answered, with buttons for that.
+pub fn stays(xml: &str) -> bool {
+    let tag = || {
+        let rest = &xml[xml.find("<toast")? + 6..];
+        attr(&rest[..end_of_tag(rest)?], "scenario")
+    };
+    tag().is_some_and(|s| ["alarm", "reminder", "incomingCall"].iter().any(|k| s.eq_ignore_ascii_case(k)))
+}
+
 /// Where a click on it leads, if that is an address anybody can open. Everything else in `launch` is
 /// for the program that sent it.
 pub fn link(xml: &str) -> Option<String> {
@@ -146,6 +155,13 @@ fn decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn alarms_and_calls_stay() {
+        assert!(stays(r#"<toast launch="a>b" scenario="incomingCall"><visual/></toast>"#) && stays("<toast scenario='Alarm'/>"));
+        for x in ["<toast/>", "<toast scenario=\"default\"/>", "<toast><text scenario=\"alarm\"/></toast>", ""] {
+            assert!(!stays(x), "{x}");
+        }
+    }
     #[test]
     fn reads_the_words() {
         let xml = &r#"<toast launch="a>b"><visual><binding template="ToastGeneric"><text hint-maxLines="1"> Ola &amp; Jan </text><text/><text></text>

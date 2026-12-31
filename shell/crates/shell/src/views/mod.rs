@@ -50,6 +50,8 @@ pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
     match w {
         What::Home => tr("Home").into(),
+        What::Calendar => tr("Calendar").into(),
+        What::Notice => tr("Notifications").into(),
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
@@ -85,6 +87,8 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
+        What::Notice => NOTES | PILL | ICONS,
+        What::Calendar => AGENDA | CLOCK | EDIT | VIEW,
         What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
@@ -143,6 +147,8 @@ pub fn key(st: &State, w: &What) -> Key {
             String::new(),
         ),
         What::Island(i) => (format!("{i:?}"), String::new()),
+        What::Notice => (st.notice().filter(|_| !st.notice_drop()).map_or("n".into(), |t| format!("n{}{}", t.note.id, t.note.title)), String::new()),
+        What::Calendar => ("calendar".into(), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
@@ -158,7 +164,9 @@ pub fn key(st: &State, w: &What) -> Key {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
+        What::Notice => bar::notice_size(st, sh),
         What::Home => home::size(st, ctx),
+        What::Calendar => home::month_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
@@ -188,10 +196,11 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn radius(w: &What, h: f32) -> f32 {
     match w {
         What::Island(_) => (h / 2.0).min(24.0),
+        What::Notice => (h / 2.0).min(26.0),
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
-        What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
+        What::Widget(_) | What::Weather | What::Windows(_) | What::Calendar => 24.0,
         _ => 28.0,
     }
 }
@@ -199,7 +208,9 @@ pub fn radius(w: &What, h: f32) -> f32 {
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
+        What::Notice => bar::notice(ui),
         What::Home => home::draw(ui),
+        What::Calendar => home::month(ui),
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
@@ -239,6 +250,19 @@ pub fn body(ui: &mut Ui, w: &What) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_month_moves_from_the_home_panel_to_the_clock() {
+        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let with = home::size(&st, ctx).1;
+        st.cfg.home.calendar_apart = true;
+        assert!(home::size(&st, ctx).1 < with - 100.0);
+        // The arrows stay where they are, however many weeks a month has.
+        let february = smooth_core::date::Date::new(2027, 2, 1);
+        let high = home::month_size(&st, ctx).1;
+        st.day = february;
+        assert_eq!(home::month_size(&st, ctx).1, high);
+    }
     #[test]
     fn only_the_list_changes_under_the_same_chrome() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

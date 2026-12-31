@@ -9,6 +9,13 @@ function Put($path, $text) { [IO.File]::WriteAllText($path, $text, (New-Object T
 function Get-Config { Get-Text "$Root\config.json" | ConvertFrom-Json }
 function Get-Now { if ((Get-ItemProperty $Colours).SystemUsesLightTheme -eq 1) { 'light' } else { 'dark' } }
 function Get-Lively { "$env:ProgramFiles\Lively Wallpaper\Lively.exe", "${env:ProgramFiles(x86)}\Lively Wallpaper\Lively.exe", "$env:LOCALAPPDATA\Programs\Lively Wallpaper\Lively.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+# Through open-lively.exe: the moving wallpapers are then drawn by the graphics card inside the processor and leave the memory of the other one alone.
+function Start-Lively { $o = "$PSScriptRoot\lively\open-lively.exe"; if (Get-Process Lively -ErrorAction SilentlyContinue) { return }; if (Test-Path $o) { explorer.exe $o } elseif (Get-Lively) { explorer.exe (Get-Lively) } }
+# Whether Lively starts with Windows by itself, the same switch as in the task manager. Says whether it was on.
+function Set-LivelyStart([bool]$on) {
+  $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; if (-not (Test-Path $k)) { return $false }; $v = (Get-Item $k).GetValue('Lively'); if (-not $v) { return $false }
+  $was = $v[0] % 2 -eq 0; if ($was -ne $on) { $n = New-Object byte[] 12; $n[0] = if ($on) { 2 } else { 3 }; Set-ItemProperty $k Lively $n -Type Binary }; $was
+}
 function Test-Dock { [bool](Get-Process anhvh-theme -ErrorAction SilentlyContinue) }
 # The dock reads its settings only when it starts: change them while it is closed. Closing, it gives the taskbar of Windows back.
 function Stop-Dock {

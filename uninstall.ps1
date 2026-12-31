@@ -11,6 +11,7 @@ $lively = Get-Lively
 if ($lively -and (Get-Process Lively -ErrorAction SilentlyContinue)) { & $lively closewp --monitor -1; Start-Sleep 2 }
 # Only the copies switch.ps1 made in Lively's library.
 foreach ($d in Get-ChildItem "$Root\wallpapers\moving" -Directory) { $c = "$env:LOCALAPPDATA\Lively Wallpaper\Library\wallpapers\cs-" + $d.Name.ToLower().Replace(' ', '-'); if (Test-Path $c) { Remove-Item $c -Recurse -Force } }
+if (Test-Path "$State\lively-start.on") { [void](Set-LivelyStart $true) }
 if (Test-Path "$State\icons.on") { & "$tools\icons.ps1" -Undo | Out-Null }
 if (Test-Path "$State\lockscreen.on") { & "$tools\lockscreen.ps1" -Undo | Out-Null }
 if (Test-Path "$State\windows-before.json") {

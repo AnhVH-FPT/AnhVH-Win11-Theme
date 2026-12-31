@@ -44,13 +44,15 @@ pub struct GlassStyle {
     pub shadow_reach: f32,
     /// Its own colours, top and bottom, in place of the palette's tint over a backdrop.
     pub paint: Option<(Color, Color)>,
+    /// The backdrop is under that paint too.
+    pub blurred: bool,
 }
 
 impl GlassStyle {
     pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         if strength <= 0.0 {
-            return Ok(GlassStyle { backdrop, shadow: None, shadow_reach: reach, paint: None });
+            return Ok(GlassStyle { backdrop, shadow: None, shadow_reach: reach, paint: None, blurred: false });
         }
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
@@ -61,7 +63,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: Some(nine), shadow_reach: reach, paint: None })
+        Ok(GlassStyle { backdrop, shadow: Some(nine), shadow_reach: reach, paint: None, blurred: false })
     }
 }
 
@@ -209,15 +211,16 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        // What is behind paint shows through as it is, if at all: the compositor has nothing to blur.
-        self.backdrop.SetIsVisible(s.paint.is_none())?;
+        // What is behind mere paint shows through as it is, if at all: the compositor has nothing to blur.
+        let bare = s.paint.is_some() && !s.blurred;
+        self.backdrop.SetIsVisible(!bare)?;
         match &s.backdrop {
-            _ if s.paint.is_some() => self.backdrop.SetBrush(None)?,
+            _ if bare => self.backdrop.SetBrush(None)?,
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if s.blurred { 1.0 } else if p.dark { 1.55 } else { 1.35 });
                     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
                     brush.SetSourceParameter(h!("behind"), &behind)?;
                     self.backdrop.SetBrush(&brush)?;
@@ -270,6 +273,11 @@ impl Glass {
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    /// How much its own colour hides of what is behind it: 1 is all of it.
+    pub fn density(&self, v: f32, time: Duration) -> Result<()> {
+        fade(&self.tint, None, v, time, Duration::ZERO)
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

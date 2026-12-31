@@ -23,8 +23,12 @@ use std::time::{Duration, Instant};
 /// Something that can be shown in a piece of glass.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
+    /// The island a notification has to itself.
+    Notice,
     Island(Island),
     Home,
+    /// A month, and what is planned on its days.
+    Calendar,
     Start,
     Code,
     /// What was copied, to choose from.
@@ -271,7 +275,10 @@ impl Timer {
 #[derive(Clone, Debug)]
 pub struct Toast {
     pub note: os::notify::Note,
+    pub from: Instant,
     pub until: Instant,
+    /// The screen it is shown on, when it has an island of its own.
+    pub monitor: isize,
     /// Where a click leads.
     pub to: To,
 }
@@ -282,6 +289,15 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+}
+
+/// How long its island is a mere drop, when it comes and before it goes.
+pub const DROP_IN: Duration = Duration::from_millis(260);
+pub const DROP_OUT: Duration = Duration::from_millis(340);
+impl Toast {
+    pub fn drop(&self, now: Instant) -> bool {
+        now < self.from + DROP_IN || now + DROP_OUT >= self.until
+    }
 }
 
 /// What is known about new versions.
@@ -350,6 +366,8 @@ pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
+    /// The accent as it was chosen, before a palette adapts it.
+    pub mark: Color,
     /// Taken from the wallpaper.
     pub accent: Color,
     /// Local time in seconds.
@@ -443,6 +461,7 @@ impl State {
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
+            mark: accent,
             cfg,
             look,
             accent,
@@ -594,7 +613,7 @@ impl State {
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
+        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && !self.cfg.alerts.island);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
@@ -618,6 +637,14 @@ impl State {
         } else {
             Pill::Idle
         }
+    }
+    /// What the island at the other edge says.
+    pub fn notice(&self) -> Option<&Toast> {
+        self.toast.as_ref().filter(|t| self.cfg.alerts.island && t.until > Instant::now())
+    }
+    /// Whether that island is still, or again, no more than a drop.
+    pub fn notice_drop(&self) -> bool {
+        (self.look.animations || self.cfg.look.lively) && self.notice().is_some_and(|t| t.drop(Instant::now()))
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
@@ -687,6 +714,23 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
+    #[test]
+    fn a_notification_has_one_place() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let note = os::notify::Note { id: 1, app: "Mail".into(), aumid: String::new(), title: "Hi".into(), body: String::new(), at: 0, face: None, link: None, stays: false };
+        let now = Instant::now();
+        st.toast = Some(Toast { note, from: now, until: now + Duration::from_secs(5), monitor: 7, to: To::Sender });
+        assert!(st.pill() == Pill::Toast && st.notice().is_none());
+        st.cfg.alerts.island = true;
+        assert!(st.pill() != Pill::Toast && st.notice().is_some_and(|t| t.monitor == 7) && st.notice_drop());
+        let t = st.toast.as_ref().unwrap();
+        assert!(!t.drop(now + DROP_IN) && !t.drop(now + Duration::from_secs(4)) && t.drop(t.until - DROP_OUT));
+        // Without animations it is there at once.
+        st.look.animations = false;
+        assert!(!st.notice_drop());
+        st.cfg.look.lively = true;
+        assert!(st.notice_drop());
     }
     #[test]
     fn a_holiday_lasts_all_day() {

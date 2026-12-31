@@ -87,6 +87,12 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     rect(x, y, w, h)
 }
 
+/// The island of a notification: in the middle of the edge the bar is not at.
+pub fn notice(st: &State, ctx: Ctx, (w, h): (f32, f32)) -> Rect {
+    let w = w.min((ctx.w - 2.0 * MARGIN).max(1.0));
+    rect(((ctx.w - w) / 2.0).round(), if st.cfg.bar.edge == Edge::Bottom { MARGIN + 2.0 } else { ctx.h - MARGIN - 2.0 - h }, w, h)
+}
+
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));

@@ -6,11 +6,6 @@ param([ValidateSet('windows', 'theme', '')][string]$To = '')
 $ErrorActionPreference = 'Stop'; . "$PSScriptRoot\common.ps1"; New-Item -ItemType Directory -Force $State | Out-Null
 $kept = "$State\plain.txt"; $off = "$State\effects.off"; $log = "$State\switch.log"; $lively = Get-Lively
 function Test-Lively { [bool](Get-Process Lively -ErrorAction SilentlyContinue) }
-# Whether Lively starts with Windows, the same switch as in the task manager. Says whether it was on.
-function Set-LivelyStart([bool]$on) {
-  $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; if (-not (Test-Path $k)) { return $false }; $v = (Get-Item $k).GetValue('Lively'); if (-not $v) { return $false }
-  $was = $v[0] % 2 -eq 0; if ($was -ne $on) { $n = New-Object byte[] 12; $n[0] = if ($on) { 2 } else { 3 }; Set-ItemProperty $k Lively $n -Type Binary }; $was
-}
 function Set-Plain {
   if (Test-Lively) { & $lively closewp --monitor -1; Start-Sleep 1; & $lively app --shutdown true; for ($i = 0; $i -lt 25 -and (Test-Lively); $i++) { Start-Sleep -Milliseconds 400 } }
   Set-ItemProperty $Colours SystemUsesLightTheme 1 -Type DWord
@@ -29,7 +24,7 @@ try {
     Stop-Mine 'theme-widgets', 'theme-panel', 'theme-button'; Stop-Dock; Set-Plain
   } else {
     $mode = 'check'; if (Test-Path $kept) { $old = @(Get-Content $kept); $mode = $old[0]; $run = $old -contains 'lively=1'; if ($old -contains 'livelystart=1') { [void](Set-LivelyStart $true) } }
-    if ($run -and $lively -and -not (Test-Lively)) { explorer.exe $lively }
+    if ($run) { Start-Lively }
     Start-Dock; Start-Sleep 6; Remove-Item $kept -ErrorAction SilentlyContinue; & "$PSScriptRoot\switch.ps1" -Mode $mode
   }
   "now: $To"

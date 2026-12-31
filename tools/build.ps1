@@ -1,4 +1,4 @@
-﻿# Makes the three small programs of this folder (dock.ps1 makes the dock and theme-widgets.exe) with the C# compiler that comes with Windows. They must not be running (install.ps1 sees to that).
+﻿# Makes the four small programs of this folder (dock.ps1 makes the dock and theme-widgets.exe) with the C# compiler that comes with Windows. They must not be running (install.ps1 sees to that).
 $ErrorActionPreference = 'Stop'
 $net = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
 if (-not (Test-Path "$net\csc.exe")) { throw ".NET Framework 4.8 compiler not found: $net\csc.exe" }
@@ -8,4 +8,5 @@ function Make($out, [string[]]$more) {
 }
 Make 'button\theme-button.exe' '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\button\theme-button.cs"
 Make 'panel\theme-panel.exe' '/r:System.Web.Extensions.dll', '/r:System.Drawing.dll', "/r:$net\WPF\UIAutomationClient.dll", "/r:$net\WPF\UIAutomationTypes.dll", "/r:$net\WPF\WindowsBase.dll", "$PSScriptRoot\panel\theme-panel.cs", "$PSScriptRoot\panel\watch.cs", "$PSScriptRoot\panel\top.cs", "$PSScriptRoot\panel\notes.cs", "$PSScriptRoot\panel\research.cs"
+Make 'lively\open-lively.exe' '/platform:x64', "$PSScriptRoot\lively\open-lively.cs"
 Make 'chooser\theme-chooser.exe' "/win32icon:$PSScriptRoot\chooser\chooser.ico", "/lib:$net\WPF", '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "$PSScriptRoot\chooser\chooser.cs", "$PSScriptRoot\chooser\desk-icons.cs"

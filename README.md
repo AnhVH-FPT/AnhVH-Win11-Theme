@@ -34,8 +34,8 @@ It is a theme of its own: its dock takes the place of the taskbar, and no other 
 |---|---|
 | **Top bar** | At the top right, one row of quick buttons (snip, terminal, Downloads, Task Manager, calculator, network, sound, power) and one row of figures: GPU, VRAM, CPU, RAM, network and disk speed. It lies on the wallpaper like the panels, and windows cover it |
 | **Top 5 programs** | Click the GPU, VRAM, CPU or RAM figure to see the five programs that use most of it |
-| **Dock** | Show desktop, your programs, the button "Chỉnh sửa giao diện" (customize), music and greetings, weather, network, sound, battery, date and clock. It takes the place of the taskbar and gives way to windows |
-| **Notifications** | They come up at the top center, not over the dock |
+| **Dock** | Show desktop, your programs, the button "Chỉnh sửa giao diện" (customize), a music player (cover, title, previous, play/pause, next; the volume appears there too while you change it), weather, network, sound, battery, date and clock. The dock is clear: the wallpaper shows through, a window behind it is softly blurred, and the letters turn dark or light to stay readable. The clock opens a calendar of the whole month. It takes the place of the taskbar and gives way to windows |
+| **Notifications** | An island at the top center: a small drop opens into the message and closes again after some seconds. Click it to open the app, X to dismiss. It takes the place of the notification window of Windows, so there is no quick reply in it; alarms, reminders and calls keep the window of Windows with its buttons |
 | **Weather** | The next 24 hours and the coming days for your town |
 | **Research panel** | For each research project: the phase, the latest result, the next step and what waits for your decision. Finished studies are listed below. See [docs/research-panel.md](docs/research-panel.md) |
 | **Claude Code panel** | Your five newest Claude Desktop sessions (Code tab) with their progress. Click one to open it |
@@ -116,7 +116,7 @@ winget install --id rocksdanister.LivelyWallpaper -e
 
 ### Step 3. Open it once
 
-Open **Lively Wallpaper** from the Start menu, finish its welcome steps, and keep its option to start with Windows switched on.
+Open **Lively Wallpaper** from the Start menu, finish its welcome steps, and keep its option to start with Windows switched on. The installer then lets the theme open Lively, so that moving wallpapers are drawn by the graphics card inside the processor, if there is one. On a laptop with an NVIDIA card this took some 50 MB of its memory instead of 260 MB. If you open Lively from the Start menu yourself, it uses the card Windows picks.
 
 ### Step 4. Check your computer
 
@@ -253,7 +253,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Town for the weather | `install.ps1 -City "..."`, or `town` in `config.json` | `install.ps1` |
 | Dark and light by the clock | `"byClock": true`, `dayStarts`, `nightStarts` in `config.json` | `install.ps1` |
-| Colors | `widgets/colours/dark.css`, `light.css` for bar and panels; `bar_dark`, `bar_light` in `tools/dock.ps1` for the dock, `bar_opacity` there for how much of the wallpaper shows through (0.3 clear, 1.0 solid) | `install.ps1` |
+| Colors | `widgets/colours/dark.css`, `light.css` for bar and panels; the dock is clear: `bar_opacity` in `tools/dock.ps1` gives it a colour of its own again (0 clear, 1.0 solid), taken from what lies behind it, or `bar_dark`, `bar_light` with `bar_follow` off | `install.ps1` |
 | Buttons and look of the top bar | `widgets/bar.js`, `bar.css` | `install.ps1` |
 | What stands on the dock, its size | The settings of the dock | nothing |
 | The program of the dock | `shell/` (Rust) | `install.ps1` |
@@ -282,7 +282,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
 
 Delete the folder only after that. Please note:
 
-- Lively stays installed.
+- Lively stays installed, and starts with Windows by itself again if it did before.
 - The settings of the dock, and files that you put on its shelf, stay in `%LOCALAPPDATA%\AnhVH Theme`. Delete that folder yourself if you do not need them.
 - The old wallpaper comes back only if its picture is still where it was.
 

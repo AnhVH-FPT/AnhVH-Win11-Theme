@@ -44,6 +44,8 @@ pub enum Tick {
     Windows,
     /// Is anything covering a screen?
     Look,
+    /// What colour does it have, there where the bar is?
+    Behind,
     Cover,
     Tip,
     /// The pointer left a preview.
@@ -52,6 +54,10 @@ pub enum Tick {
     Passing,
     /// Put what was chosen where the user was writing.
     Paste,
+    /// The island of a notification opens, or closes.
+    Drop,
+    /// What is in the window of Windows should be known by now.
+    Banner,
     /// The picture of a screenshot reaches the pill.
     Land,
     /// What is being dragged hangs straight again.
@@ -91,6 +97,29 @@ struct TrayMenu {
     input: isize,
     focus: MenuFocus,
 }
+
+/// The window Windows tells its news in, and what has become of them.
+#[derive(Default)]
+struct Banner {
+    up: bool,
+    /// When it came last.
+    at: Option<Instant>,
+    /// What it says has been read.
+    read: bool,
+    /// It has to be seen itself: something to be answered there, like an alarm with its buttons,
+    answer: Option<(u32, Instant)>,
+    /// or something that could not be read so far.
+    unread: bool,
+    /// When something was read that has had no window yet. Of several at once Windows shows one after the other.
+    waiting: Vec<Instant>,
+    /// Read before the window came. Whether Windows shows it at all is up to its settings.
+    early: Option<(notify::Note, Instant)>,
+}
+/// How far apart a notification and its window may be, and how long one may wait for others to be shown first.
+const NEAR: Duration = Duration::from_secs(4);
+const QUEUE: Duration = Duration::from_secs(40);
+/// Windows writes them down a moment after it shows them.
+const WRITTEN: Duration = Duration::from_millis(2600);
 
 /// After this many failures the taskbar comes back while we keep trying.
 const GIVE_BACK: u32 = 3;
@@ -220,6 +249,7 @@ pub struct App {
     pub shots: smooth_core::stash::ShotOffers,
     /// What Windows shows the volume in, and whether the pill does it instead.
     bubble: (isize, smooth_core::bubble::Bubble),
+    banner: Banner,
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
@@ -229,6 +259,8 @@ pub struct App {
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
+    /// The same for what lies behind the bar.
+    behind_again: Vec<u64>,
     /// About updates, from one run to the next.
     memory: Memory,
     /// The pins the order of the apps was made for.
@@ -323,11 +355,13 @@ impl App {
             flight: None,
             shots: Default::default(),
             bubble: Default::default(),
+            banner: Banner::default(),
             sketch: None,
             taking: None,
             reveal: false,
             apps_at: None,
             apps_again: vec![],
+            behind_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
@@ -347,11 +381,14 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
+        if !a.run.trial {
+            os::banner::watch(a.link.post(Msg::Banner));
+        }
         a.refresh_apps();
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Behind] {
             a.at(t, now);
         }
         a.arrived();
@@ -521,6 +558,12 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
+        let island = self.st.cfg.alerts.island;
+        let stages = self.st.toast.iter().filter(|_| island).flat_map(|t| [t.from + DROP_IN, t.until - DROP_OUT]);
+        if let Some(t) = stages.filter(|t| *t > now).min() {
+            self.cancel(Tick::Drop);
+            self.at(Tick::Drop, t);
+        }
         let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
@@ -590,6 +633,15 @@ impl App {
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
+            Tick::Drop => {
+                // It stays while it is pointed at.
+                let looked_at = matches!(self.hover, Some((_, Slot::Notice, _)));
+                if let Some(t) = self.st.toast.as_mut().filter(|t| looked_at && t.from + DROP_IN * 2 < Instant::now()) {
+                    t.until = Instant::now() + Duration::from_millis(1500);
+                }
+                self.dirty |= topic::NOTES;
+            }
+            Tick::Banner => self.banner_read(),
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
@@ -610,6 +662,14 @@ impl App {
                 self.look_around();
                 self.after(Tick::Look, 2000);
             }
+            Tick::Behind => {
+                self.behind();
+                // Wallpapers change by themselves.
+                let next = self.behind_again.pop().unwrap_or(20_000);
+                if self.st.cfg.look.bar_follow && self.visible {
+                    self.after(Tick::Behind, next);
+                }
+            }
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
@@ -620,6 +680,8 @@ impl App {
             Tick::Reveal => {
                 if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
+                    // Nothing is in the way yet, and it comes out in the right colour.
+                    self.behind();
                     self.look_around();
                 }
             }
@@ -980,9 +1042,11 @@ impl App {
                 self.dirty |= topic::PRIVACY;
             }
             Msg::Notes(e) => self.notes(e),
+            Msg::Banner(up) => self.banner(up),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
+                self.moved_behind();
                 self.tray_foreground(false);
                 if self.game {
                     self.after(Tick::Windows, 40);
@@ -1198,6 +1262,7 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.mark = accent;
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1328,6 +1393,7 @@ impl App {
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
         self.take_keys();
+        self.place_banner();
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
         if on && g.replace_taskbar {
@@ -1479,6 +1545,7 @@ impl App {
             for s in &self.screens {
                 s.vanish(game);
             }
+            self.place_banner();
             self.dirty |= topic::CLOCK;
         }
         if let Some(m) = self.revealed {
@@ -1498,12 +1565,33 @@ impl App {
         }
         self.aside();
     }
+    /// Something else lies behind the bar now. Look as soon as it can be there, and again in case it takes its time.
+    fn moved_behind(&mut self) {
+        self.behind_again = vec![500, 150, 60];
+        self.later(Tick::Behind, 25);
+    }
+    /// Give the bar the colour of what lies behind it.
+    fn behind(&mut self) {
+        if !self.st.cfg.look.bar_follow || self.game {
+            return;
+        }
+        for s in self.screens.iter_mut().filter(|s| !self.covered.contains(&s.m.id)) {
+            if let Some(c) = s.backyard(&self.st).and_then(os::behind::colour) {
+                s.follow(&self.st, self.motion, smooth_core::color::rgb(c));
+            }
+        }
+    }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
             self.screens[n].keep_off(&self.st, full);
+            let crowded = full || self.reached.contains(&id);
+            if crowded != self.screens[n].crowded() {
+                self.moved_behind();
+            }
+            self.screens[n].crowd(&self.st, self.motion, crowded);
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
@@ -1523,7 +1611,7 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || cargo || self.st.notice().is_some_and(|t| t.monitor == id) || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(full),
             });
             if s.side != side {
@@ -1543,7 +1631,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.pill() == Pill::Toast || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1705,7 +1793,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
-            What::Home => {
+            What::Home | What::Calendar => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
             }
@@ -1828,11 +1916,27 @@ impl App {
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                if !fresh.is_empty() {
+                    // The oldest is the one in the window, unless that was known already.
+                    let own = self.banner.up && !self.banner.read;
+                    self.banner.waiting.extend(fresh.iter().rev().skip(own as usize).map(|_| Instant::now()));
+                    if own {
+                        (self.banner.read, self.banner.unread) = (true, false);
+                    }
+                    if let Some(n) = fresh.iter().find(|n| n.stays) {
+                        self.banner.answer = Some((n.id, Instant::now()));
+                        // The island makes room for it.
+                        if let Some(t) = self.st.toast.as_mut().filter(|_| self.st.cfg.alerts.island) {
+                            t.until = t.until.min(Instant::now() + DROP_OUT);
+                        }
+                    }
+                }
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
             }
         }
+        self.place_banner();
         self.dirty |= topic::NOTES;
     }
     pub fn quiet(&self) -> bool {
@@ -1863,14 +1967,82 @@ impl App {
             }
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
+            // With an island of its own it stands in for the window of Windows, so it comes only when that does.
+            // A balloon of the notification area, which is ours, never has a window.
+            if self.st.cfg.alerts.island && !self.run.trial && n.id != 0 {
+                if n.stays || self.plain() {
+                    return;
+                }
+                if !self.banner.up && self.banner.at.is_none_or(|t| t.elapsed() > NEAR) {
+                    self.banner.early = Some((n, Instant::now()));
+                    return;
+                }
+            }
+            self.st.toast = Some(self.told(n, secs));
             self.dirty |= topic::NOTES;
         }
     }
+    fn told(&self, note: notify::Note, time: Duration) -> Toast {
+        let now = Instant::now();
+        // The next one takes the place of the last without closing first.
+        let from = if self.st.notice().is_some() { now.checked_sub(DROP_IN).unwrap_or(now) } else { now };
+        Toast { note, from, until: now + time, monitor: self.here(), to: To::Sender }
+    }
+    /// Windows has begun to show a notification, or is done with it.
+    fn banner(&mut self, up: bool) {
+        self.banner.up = up;
+        if !up {
+            self.banner.unread = false;
+            self.cancel(Tick::Banner);
+            return self.place_banner();
+        }
+        self.banner.at = Some(Instant::now());
+        self.banner.waiting.retain(|t| t.elapsed() < QUEUE);
+        self.banner.read = !self.banner.waiting.is_empty();
+        if self.banner.read {
+            self.banner.waiting.remove(0);
+        }
+        self.place_banner();
+        match self.banner.early.take().filter(|e| e.1.elapsed() < NEAR) {
+            Some((n, _)) => {
+                let time = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+                self.st.toast = Some(self.told(n, time));
+                self.dirty |= topic::NOTES;
+            }
+            None => self.later(Tick::Banner, 60),
+        }
+    }
+    /// The window of Windows is needed until what it asks is answered, which takes it off the list.
+    fn plain(&self) -> bool {
+        let there = |(id, since): (u32, Instant)| (self.banner.up || since.elapsed() < QUEUE) && self.st.notes.iter().any(|n| n.id == id);
+        self.banner.unread || self.banner.answer.is_some_and(there)
+    }
+    /// Ask again until it is known what the window says. If that takes too long, let it speak for itself.
+    fn banner_read(&mut self) {
+        if self.banner.read || !self.banner.up {
+            return;
+        }
+        if self.banner.at.is_some_and(|t| t.elapsed() > WRITTEN) {
+            self.banner.unread = true;
+            return self.place_banner();
+        }
+        self.to.notes(notify::Cmd::Look);
+        self.later(Tick::Banner, 200);
+    }
+    /// Out of sight while the island tells everything; otherwise at the top, where it is not in the way of the bar.
+    fn place_banner(&self) {
+        let a = &self.st.cfg.alerts;
+        let instead = a.island && a.in_pill && self.to.notes.is_some() && !self.st.notes_denied && !self.game && !self.plain();
+        os::banner::place(match instead {
+            _ if self.run.trial || self.st.cfg.bar.edge == Edge::Top && !instead => os::banner::CORNER,
+            true => os::banner::AWAY,
+            false => os::banner::TOP,
+        });
+    }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
-        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
+        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None, stays: false };
+        self.st.toast = Some(self.told(n, Duration::from_secs(self.st.cfg.alerts.seconds as u64)));
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
@@ -1955,7 +2127,7 @@ impl App {
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
                 if !self.st.cfg.alerts.muted.contains(&id) {
                     let app = self.st.app_name(&id);
-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
+                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None, stays: false });
                 }
             }
         }
@@ -2154,6 +2326,7 @@ impl App {
         }
         if now.reads_notifications() != self.to.notes.is_some() {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
+            self.place_banner();
             self.st.notes.clear();
             self.st.notes_denied = false;
         }

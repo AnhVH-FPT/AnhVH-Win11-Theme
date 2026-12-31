@@ -9,7 +9,7 @@ use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-use smooth_core::color::Color;
+use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -58,7 +58,7 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
-        What::Quick(_) => Some(Island::Status),
+        What::Quick(_) | What::Calendar => Some(Island::Status),
         _ => None,
     }
 }
@@ -126,6 +126,8 @@ pub enum Slot {
     Menu,
     Sheet,
     Pop,
+    /// The island of a notification.
+    Notice,
     Bar(Island),
 }
 
@@ -159,6 +161,7 @@ pub struct Overlay {
     sheet: Option<Surface>,
     menu: Option<Surface>,
     tip: Option<Surface>,
+    notice: Option<Surface>,
     /// The picture under the pointer, and the outline and the shade of the place the window goes to.
     cargo: Option<Surface>,
     target: Option<[Frame; 2]>,
@@ -178,6 +181,21 @@ pub struct Overlay {
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
     hide_at: Option<Instant>,
+    /// A window lies behind the islands, so less of it shows through them than of the wallpaper.
+    crowded: bool,
+    /// The colour of what lies behind them, and what goes with it.
+    behind: Option<Color>,
+    bar_pal: Palette,
+    /// What the island of a notification is made of. It lies elsewhere, so it does not follow.
+    note_style: GlassStyle,
+}
+
+/// How solid glass with a colour of its own is over windows, where letters would shine through.
+const DENSE: f32 = 0.95;
+
+/// How islands move, which may be livelier than the rest.
+fn lively(st: &State, motion: Motion) -> Motion {
+    Motion { reduced: motion.reduced && !st.cfg.look.lively, ..motion }
 }
 
 impl Overlay {
@@ -215,6 +233,7 @@ impl Overlay {
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
             bar_style: Self::bar_style(gfx, Backdrop::Solid, scale, st)?,
+            note_style: Self::bar_style(gfx, Backdrop::Solid, scale, st)?,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -228,6 +247,7 @@ impl Overlay {
             sheet: None,
             menu: None,
             tip: None,
+            notice: None,
             cargo: None,
             target: None,
             leaving: vec![],
@@ -240,6 +260,9 @@ impl Overlay {
             unseen: false,
             kept_off: false,
             hide_at: None,
+            crowded: false,
+            behind: None,
+            bar_pal: st.pal,
         };
         win::visible(show, true);
         win::visible(input, true);
@@ -257,9 +280,77 @@ impl Overlay {
         let mut s = GlassStyle::new(gfx, backdrop, scale, if look.bar_shadow { Self::shadow(st) } else { 0.0 })?;
         // A little light from above, as on the glass.
         s.paint = Color::parse(if st.pal.dark { &look.bar_dark } else { &look.bar_light })
-            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })))
-            .map(|(top, bottom)| (top.alpha(look.bar_opacity), bottom.alpha(look.bar_opacity)));
+            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })));
         Ok(s)
+    }
+    /// How much of what is behind the islands their colour hides. Glass has its own ways.
+    fn density(&self, st: &State, crowded: bool) -> f32 {
+        let o = st.cfg.look.bar_opacity;
+        if self.bar_style.paint.is_none() {
+            1.0
+        } else if crowded && !self.bar_style.blurred {
+            o.max(DENSE)
+        } else {
+            o
+        }
+    }
+    /// A window has come to lie behind the bar, or has gone from there.
+    pub fn crowd(&mut self, st: &State, motion: Motion, on: bool) {
+        if std::mem::replace(&mut self.crowded, on) != on {
+            let _ = self.dress(st, motion, false);
+            let v = self.density(st, on);
+            for (_, s) in &self.bar {
+                let _ = s.glass.density(v, motion.popover());
+            }
+        }
+    }
+    pub fn crowded(&self) -> bool {
+        self.crowded
+    }
+    /// What lies behind the bar has this colour now.
+    pub fn follow(&mut self, st: &State, motion: Motion, c: Color) {
+        let near = |o: Color| (o.r - c.r).abs().max((o.g - c.g).abs()).max((o.b - c.b).abs()) < 0.03;
+        if !self.behind.is_some_and(near) {
+            self.behind = Some(c);
+            // Of clear glass only the letters change, and only between dark and light.
+            let clear = self.density(st, self.crowded) == 0.0;
+            if clear && Palette::on(c, st.mark, st.cfg.look.tint).0.dark == self.bar_pal.dark {
+                return;
+            }
+            let _ = self.dress(st, motion, false);
+        }
+    }
+    /// Give the bar its colours. `anew`: its style has just been made.
+    fn dress(&mut self, st: &State, motion: Motion, anew: bool) -> Result<()> {
+        let was = self.bar_pal.dark;
+        let own = self.behind.filter(|_| st.cfg.look.bar_follow).map(|c| Palette::on(c, st.mark, st.cfg.look.tint));
+        self.bar_pal = own.map_or(st.pal, |o| o.0);
+        if let Some((_, paint)) = own {
+            self.bar_style.paint = Some(paint);
+            self.bar_style.blurred = self.crowded && matches!(self.bar_style.backdrop, Backdrop::Live);
+        }
+        let cx = Cx { gfx: &self.gfx, st, pal: self.bar_pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        for (_, s) in &mut self.bar {
+            if anew || was != self.bar_pal.dark {
+                s.redo(&cx, &self.bar_style)?;
+            } else if own.is_some() {
+                s.glass.style(&self.bar_style, &self.bar_pal)?;
+            }
+        }
+        Ok(())
+    }
+    /// Where to look for the colour behind the bar, on the desktop: at its place while it is away, else right beside it.
+    pub fn backyard(&self, st: &State) -> Option<(i32, i32, i32, i32)> {
+        let (_, t, _, b) = self.area(st);
+        let at = |x: f32| self.m.x + (x * self.scale) as i32;
+        let l = self.bar.iter().map(|b| b.1.rect.x).fold(f32::MAX, f32::min);
+        let r = self.bar.iter().map(|b| b.1.rect.right()).fold(0.0, f32::max);
+        let (near, far) = ((6.0 * self.scale) as i32, (26.0 * self.scale) as i32);
+        (l < r).then(|| match st.cfg.bar.edge {
+            _ if self.side != Side::Here => (at(l), t, at(r), b),
+            Edge::Bottom => (at(l), t - far, at(r), t - near),
+            Edge::Top => (at(l), b + near, at(r), b + far),
+        })
     }
     /// Pixels of the window as units of the interface.
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
@@ -285,10 +376,16 @@ impl Overlay {
             None => Backdrop::Live,
         };
         self.bar_style = Self::bar_style(&self.gfx, backdrop.clone(), self.scale, st)?;
+        self.note_style = Self::bar_style(&self.gfx, backdrop.clone(), self.scale, st)?;
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for (_, s) in &mut self.bar {
-            s.redo(&cx, &self.bar_style)?;
+        self.dress(st, motion, true)?;
+        let density = self.density(st, self.crowded);
+        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        for (_, s) in &self.bar {
+            s.glass.density(density, Duration::ZERO)?;
+        }
+        if let Some(s) = &mut self.notice {
+            s.redo(&cx, &self.note_style)?;
         }
         for s in [&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten() {
             s.redo(&cx, &self.style)?;
@@ -362,10 +459,13 @@ impl Overlay {
         }
         let bottom = st.cfg.bar.edge == Edge::Bottom;
         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let cx = Cx { gfx: &self.gfx, st, pal: self.bar_pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
+        let moves = lively(st, motion);
+        let own = Cx { motion: moves, ..cx };
         let unseen = std::mem::take(&mut self.unseen);
+        let density = self.density(st, self.crowded);
 
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
@@ -378,10 +478,11 @@ impl Overlay {
                     // Growing swings a little, going back does not.
                     let spring = match panel {
                         _ if held || unseen => None,
-                        None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
+                        None if r.w <= s.rect.w && r.h <= s.rect.h => moves.retreat(),
+                        None => moves.panel(),
                         _ => motion.panel(),
                     };
-                    s.update(&cx, &what, *r, dirty, spring)?;
+                    s.update(if *i == Island::Pill && panel.is_none() { &own } else { &cx }, &what, *r, dirty, spring)?;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
                         // Panels lie above the other islands.
@@ -397,6 +498,7 @@ impl Overlay {
                 }
                 None => {
                     let s = Surface::new(&cx, &self.bar_style, size, &what, *r, edge)?;
+                    s.glass.density(density, Duration::ZERO)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -419,7 +521,7 @@ impl Overlay {
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
         let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
@@ -466,12 +568,42 @@ impl Overlay {
                 (None, None) => {}
             }
         }
+        self.tell(st, motion, dirty)?;
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
         if self.cargo.is_none() {
             self.pictures(motion);
         }
         self.mask(st);
         Ok(())
+    }
+
+    /// The island of a notification, at the edge across from the bar. It falls in as a drop, opens, and closes again.
+    fn tell(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
+        let motion = lively(st, motion);
+        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let bottom = st.cfg.bar.edge == Edge::Bottom;
+        if st.notice().is_none_or(|t| t.monitor != self.m.id) {
+            if let Some(s) = self.notice.take() {
+                s.glass.pop_out(motion.popover())?;
+                self.leaving.push((s, None));
+            }
+            return Ok(());
+        }
+        let r = layout::notice(st, self.ctx, views::size(st, &self.gfx.shared, self.ctx, &What::Notice));
+        match &mut self.notice {
+            Some(s) => {
+                let spring = if r.w < s.rect.w { motion.retreat() } else { motion.panel() };
+                s.update(&cx, &What::Notice, r, dirty, spring)
+            }
+            None => {
+                let size = (self.m.w as f32, self.m.h as f32);
+                let s = Surface::new(&cx, &self.note_style, size, &What::Notice, r, if bottom { (0.5, 0.0) } else { (0.5, 1.0) })?;
+                self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                s.glass.pop_in((r.cx() * self.scale, if bottom { 0.0 } else { self.m.h as f32 }), motion.popover())?;
+                self.notice = Some(s);
+                Ok(())
+            }
+        }
     }
 
     /// The picture of a carried window, if any of it is on this screen.
@@ -490,7 +622,7 @@ impl Overlay {
         if cargo.is_none() && self.cargo.is_none() && self.target.is_none() {
             return Ok(());
         }
-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let card = cargo.and_then(|c| Some((What::Carried(c.win), self.card(c)?)));
         match (self.cargo.as_mut(), &card) {
@@ -619,7 +751,7 @@ impl Overlay {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
+        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, &self.notice].into_iter().flatten()) {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
         }
@@ -654,7 +786,7 @@ impl Overlay {
                 out.push(Slot::Bar(*i));
             }
         }
-        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu)] {
+        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu), (Slot::Notice, &mut self.notice)] {
             if let Some(s) = s {
                 if std::mem::take(&mut s.swapped) {
                     out.push(slot);
@@ -671,23 +803,25 @@ impl Overlay {
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
+            Slot::Notice => self.notice.as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
         }
     }
     /// Do something to a surface that may paint.
     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {
-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let cx = Cx { gfx: &self.gfx, st, pal: if matches!(s, Slot::Bar(_)) { self.bar_pal } else { st.pal }, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let surface = match s {
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
+            Slot::Notice => self.notice.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
         }?;
         Some(f(&cx, surface))
     }
     /// What is at a point, from the top layer down.
     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
-        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
+        let mut slots = vec![Slot::Menu, Slot::Notice, Slot::Sheet, Slot::Pop];
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
@@ -737,7 +871,7 @@ impl Overlay {
     /// Send islands over the edge (`false`) or bring them back (`true`), in a wave that starts at
     /// `from`, a place along the bar, or ends there. Returns how long the last one is on its way.
     fn carry(&self, st: &State, motion: Motion, from: Option<f32>, which: impl Fn(Island) -> Option<bool>) -> Duration {
-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let x = from.unwrap_or(self.ctx.w / 2.0);
         let dy = if st.cfg.bar.edge == Edge::Bottom { 76.0 } else { -76.0 } * self.scale;
         // The pill alone comes out from below itself.
@@ -899,7 +1033,7 @@ impl Overlay {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo, &mut self.notice].into_iter().flatten()) {
             soon(s.tick(now));
         }
         self.leaving.retain_mut(|(s, c)| {

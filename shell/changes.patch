@@ -51,10 +51,10 @@ index 63485dc..80f1a55 100644
  lto = "fat"
  codegen-units = 1
 diff --git a/crates/compose/src/glass.rs b/crates/compose/src/glass.rs
-index 7028044..1eb4f5a 100644
+index 7028044..5d8706c 100644
 --- a/crates/compose/src/glass.rs
 +++ b/crates/compose/src/glass.rs
-@@ -39,13 +39,19 @@ pub enum Backdrop {
+@@ -39,13 +39,21 @@ pub enum Backdrop {
  
  pub struct GlassStyle {
      pub backdrop: Backdrop,
@@ -64,38 +64,47 @@ index 7028044..1eb4f5a 100644
      pub shadow_reach: f32,
 +    /// Its own colours, top and bottom, in place of the palette's tint over a backdrop.
 +    pub paint: Option<(Color, Color)>,
++    /// The backdrop is under that paint too.
++    pub blurred: bool,
  }
  
  impl GlassStyle {
      pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
          let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
 +        if strength <= 0.0 {
-+            return Ok(GlassStyle { backdrop, shadow: None, shadow_reach: reach, paint: None });
++            return Ok(GlassStyle { backdrop, shadow: None, shadow_reach: reach, paint: None, blurred: false });
 +        }
          let inset = reach + corner;
          let n = (inset * 2.0) as u32 + 2;
          let px = shadow_pixels(n, reach, corner, strength);
-@@ -55,7 +61,7 @@ impl GlassStyle {
+@@ -55,7 +63,7 @@ impl GlassStyle {
          let nine = gfx.compositor.CreateNineGridBrush()?;
          nine.SetInsets(inset)?;
          nine.SetSource(layer.brush())?;
 -        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
-+        Ok(GlassStyle { backdrop, shadow: Some(nine), shadow_reach: reach, paint: None })
++        Ok(GlassStyle { backdrop, shadow: Some(nine), shadow_reach: reach, paint: None, blurred: false })
      }
  }
  
-@@ -203,7 +209,10 @@ impl Glass {
+@@ -203,12 +211,16 @@ impl Glass {
  
      pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
          let c = &self.gfx.compositor;
-+        // What is behind paint shows through as it is, if at all: the compositor has nothing to blur.
-+        self.backdrop.SetIsVisible(s.paint.is_none())?;
++        // What is behind mere paint shows through as it is, if at all: the compositor has nothing to blur.
++        let bare = s.paint.is_some() && !s.blurred;
++        self.backdrop.SetIsVisible(!bare)?;
          match &s.backdrop {
-+            _ if s.paint.is_some() => self.backdrop.SetBrush(None)?,
++            _ if bare => self.backdrop.SetBrush(None)?,
              Backdrop::Live => {
                  if let Ok(behind) = c.CreateHostBackdropBrush() {
                      // Raw blur washes colours out; put some life back.
-@@ -240,11 +249,12 @@ impl Glass {
+                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
++                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if s.blurred { 1.0 } else if p.dark { 1.55 } else { 1.35 });
+                     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+                     brush.SetSourceParameter(h!("behind"), &behind)?;
+                     self.backdrop.SetBrush(&brush)?;
+@@ -240,11 +252,12 @@ impl Glass {
              self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
              self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
          }
@@ -110,7 +119,7 @@ index 7028044..1eb4f5a 100644
          self.tint.SetBrush(&tint)?;
  
          let rim = c.CreateLinearGradientBrush()?;
-@@ -254,7 +264,9 @@ impl Glass {
+@@ -254,12 +267,19 @@ impl Glass {
          rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
          self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
  
@@ -121,26 +130,58 @@ index 7028044..1eb4f5a 100644
          let r = s.shadow_reach;
          self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
          self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+     }
+ 
++    /// How much its own colour hides of what is behind it: 1 is all of it.
++    pub fn density(&self, v: f32, time: Duration) -> Result<()> {
++        fade(&self.tint, None, v, time, Duration::ZERO)
++    }
++
+     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
+         let s = Vector2 { X: w, Y: h };
+         self.rim.SetSize(s)?;
 diff --git a/crates/core/src/config.rs b/crates/core/src/config.rs
-index a8e1a50..a698a12 100644
+index a8e1a50..dc4dd0a 100644
 --- a/crates/core/src/config.rs
 +++ b/crates/core/src/config.rs
-@@ -178,6 +178,14 @@ pub struct Look {
+@@ -178,6 +178,18 @@ pub struct Look {
      pub speed: MotionSpeed,
      pub marquee: bool,
      pub album_colour: bool,
 +    /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. What is
 +    /// behind a colour is not blurred.
++    /// The bar takes the colour of what lies behind it, a program or the wallpaper, in place of the two below.
++    pub bar_follow: bool,
 +    pub bar_dark: String,
 +    pub bar_light: String,
-+    /// How solid that colour is: 0.3 (clear) – 1.0 (nothing shows through).
++    /// How solid that colour is: 0.0 (clear) – 1.0 (nothing shows through).
 +    pub bar_opacity: f32,
 +    /// Shadows under the bar. Panels and menus always have theirs.
 +    pub bar_shadow: bool,
++    /// The islands change their size, and notifications come and go, in motion even while Windows has animations switched off.
++    pub lively: bool,
  }
  
  #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-@@ -316,7 +324,7 @@ impl Default for General {
+@@ -236,6 +248,8 @@ pub struct Home {
+     pub todo: bool,
+     pub notifications: bool,
+     pub calendar: bool,
++    /// The clock opens a calendar of its own, with the whole month, and the home panel goes without.
++    pub calendar_apart: bool,
+     pub focus_minutes: i64,
+ }
+ 
+@@ -261,6 +275,8 @@ pub struct SearchCfg {
+ pub struct Alerts {
+     pub do_not_disturb: bool,
+     pub in_pill: bool,
++    /// What the pill would say comes up in an island of its own, at the edge across from the bar, in place of the window of Windows.
++    pub island: bool,
+     pub codes: bool,
+     pub seconds: u32,
+     pub agents: Agents,
+@@ -316,7 +332,7 @@ impl Default for General {
              clock: Clock::Auto,
              week_starts_monday: true,
              welcomed: false,
@@ -149,22 +190,42 @@ index a8e1a50..a698a12 100644
          }
      }
  }
-@@ -332,6 +340,10 @@ impl Default for Look {
+@@ -332,6 +348,12 @@ impl Default for Look {
              speed: MotionSpeed::Normal,
              marquee: true,
              album_colour: true,
++            bar_follow: false,
 +            bar_dark: String::new(),
 +            bar_light: String::new(),
 +            bar_opacity: 1.0,
 +            bar_shadow: true,
++            lively: false,
          }
      }
  }
-@@ -460,6 +472,12 @@ impl Config {
+@@ -361,7 +383,7 @@ impl Default for Bar {
+ }
+ impl Default for Home {
+     fn default() -> Self {
+-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
++        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, calendar_apart: false, focus_minutes: 25 }
+     }
+ }
+ impl Default for WeatherCfg {
+@@ -376,7 +398,7 @@ impl Default for SearchCfg {
+ }
+ impl Default for Alerts {
+     fn default() -> Self {
+-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
++        Self { do_not_disturb: false, in_pill: true, island: false, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+     }
+ }
+ impl Default for Games {
+@@ -460,6 +482,12 @@ impl Config {
          if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
              self.look.accent.clear();
          }
-+        self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.3, 1.0) } else { 1.0 };
++        self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.0, 1.0) } else { 1.0 };
 +        for c in [&mut self.look.bar_dark, &mut self.look.bar_light] {
 +            if Color::parse(c).is_none() {
 +                c.clear();
@@ -173,7 +234,7 @@ index a8e1a50..a698a12 100644
          self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
          self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
      }
-@@ -503,6 +521,14 @@ mod tests {
+@@ -503,6 +531,14 @@ mod tests {
          assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
      }
  
@@ -183,7 +244,7 @@ index a8e1a50..a698a12 100644
 +        assert_eq!((c.look.bar_dark.as_str(), c.look.bar_light.as_str(), c.look.bar_shadow), ("#1c2143", "", false));
 +        let c = Config::parse("");
 +        assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow && c.look.bar_opacity == 1.0);
-+        assert_eq!(Config::parse("[look]\nbar_opacity = 0.0").look.bar_opacity, 0.3);
++        assert_eq!(Config::parse("[look]\nbar_opacity = -0.5").look.bar_opacity, 0.0);
 +    }
      #[test]
      fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
@@ -1273,6 +1334,373 @@ index 39b3df7..9d1a9ca 100644
  /// The one place the product name lives.
 -pub const APP: &str = "Smooth";
 +pub const APP: &str = "AnhVH Theme";
+diff --git a/crates/core/src/toast.rs b/crates/core/src/toast.rs
+index e05eb59..3778dc5 100644
+--- a/crates/core/src/toast.rs
++++ b/crates/core/src/toast.rs
+@@ -61,6 +61,15 @@ pub fn face(xml: &str) -> Option<Face> {
+     None
+ }
+ 
++/// An alarm, a reminder or a call: Windows leaves it there until it is answered, with buttons for that.
++pub fn stays(xml: &str) -> bool {
++    let tag = || {
++        let rest = &xml[xml.find("<toast")? + 6..];
++        attr(&rest[..end_of_tag(rest)?], "scenario")
++    };
++    tag().is_some_and(|s| ["alarm", "reminder", "incomingCall"].iter().any(|k| s.eq_ignore_ascii_case(k)))
++}
++
+ /// Where a click on it leads, if that is an address anybody can open. Everything else in `launch` is
+ /// for the program that sent it.
+ pub fn link(xml: &str) -> Option<String> {
+@@ -147,6 +156,13 @@ fn decode(s: &str) -> String {
+ mod tests {
+     use super::*;
+     #[test]
++    fn alarms_and_calls_stay() {
++        assert!(stays(r#"<toast launch="a>b" scenario="incomingCall"><visual/></toast>"#) && stays("<toast scenario='Alarm'/>"));
++        for x in ["<toast/>", "<toast scenario=\"default\"/>", "<toast><text scenario=\"alarm\"/></toast>", ""] {
++            assert!(!stays(x), "{x}");
++        }
++    }
++    #[test]
+     fn reads_the_words() {
+         let xml = &r#"<toast launch="a>b"><visual><binding template="ToastGeneric"><text hint-maxLines="1"> Ola &amp; Jan </text><text/><text></text>
+             <image src="x"/><group><subgroup><text id='2' lang="a>b">1 &lt; 2 &#380;&#x142;&nbsp;</text></subgroup></group><text><![CDATA[a & b]]></text><text>c{end}d</text></binding></visual>
+diff --git a/crates/platform/src/banner.rs b/crates/platform/src/banner.rs
+new file mode 100644
+index 0000000..94344fe
+--- /dev/null
++++ b/crates/platform/src/banner.rs
+@@ -0,0 +1,141 @@
++//! The window Windows shows its notifications in ("banner"). It comes up in the lower right corner, on top of the
++//! bar. It can stand at the top in the middle instead, or out of sight while the bar tells the news itself.
++//! Windows puts it back into its corner whenever it closes, so nothing has to be undone.
++use crate::util::process_path;
++use crate::Post;
++use std::cell::{Cell, RefCell};
++use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
++use windows::core::*;
++use windows::Win32::Foundation::*;
++use windows::Win32::Graphics::Gdi::*;
++use windows::Win32::UI::Accessibility::*;
++use windows::Win32::UI::WindowsAndMessaging::*;
++
++/// Where Windows has it.
++pub const CORNER: u8 = 0;
++pub const TOP: u8 = 1;
++pub const AWAY: u8 = 2;
++static PLACE: AtomicU8 = AtomicU8::new(CORNER);
++
++thread_local! {
++    static POST: RefCell<Option<Post<bool>>> = const { RefCell::new(None) };
++    static WINDOW: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
++    static HOOK: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
++}
++static KNOWN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
++
++/// Takes effect at once, also for one that is up.
++pub fn place(p: u8) {
++    if PLACE.swap(p, Relaxed) != p {
++        let h = KNOWN.load(Relaxed);
++        if h != 0 {
++            put(crate::util::hwnd(h));
++        }
++    }
++}
++
++fn size(h: HWND) -> Option<RECT> {
++    let mut r = RECT::default();
++    unsafe { GetWindowRect(h, &mut r) }.is_ok().then_some(r)
++}
++/// Where a window of that size belongs, for the main screen and the rectangle around all screens.
++fn spot(p: u8, (w, h): (i32, i32), main: RECT, (left, top): (i32, i32)) -> Option<(i32, i32)> {
++    match p {
++        TOP => Some((main.left + (main.right - main.left - w) / 2, main.top)),
++        AWAY => Some((left - w - 400, top - h - 400)),
++        _ => None,
++    }
++}
++fn put(h: HWND) {
++    let Some(r) = size(h) else { return };
++    unsafe {
++        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
++        if !GetMonitorInfoW(MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), &mut m).as_bool() {
++            return;
++        }
++        let all = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
++        let Some((x, y)) = spot(PLACE.load(Relaxed), (r.right - r.left, r.bottom - r.top), m.rcMonitor, all) else { return };
++        if (r.left, r.top) != (x, y) {
++            let _ = SetWindowPos(h, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
++        }
++    }
++}
++
++unsafe extern "system" fn heard(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
++    if obj != OBJID_WINDOW.0 || child != 0 || h != WINDOW.get() {
++        return;
++    }
++    match ev {
++        EVENT_OBJECT_UNCLOAKED => tell(true),
++        // It goes back to its corner by itself, unseen.
++        EVENT_OBJECT_CLOAKED => return tell(false),
++        EVENT_OBJECT_LOCATIONCHANGE => {}
++        _ => return,
++    }
++    put(h);
++}
++fn tell(up: bool) {
++    let p = POST.with_borrow(|p| p.clone());
++    if let Some(p) = p {
++        p(up);
++    }
++}
++
++/// One of the windows of ShellExperienceHost. Its title depends on the language, its width does not.
++fn find() -> Option<(HWND, u32)> {
++    let mut after = None;
++    while let Ok(h) = unsafe { FindWindowExW(None, after, w!("Windows.UI.Core.CoreWindow"), None) } {
++        after = Some(h);
++        let pid = crate::wins::pid(h);
++        let wide = size(h).is_some_and(|r| (201..1200).contains(&(r.right - r.left)));
++        if wide && process_path(pid).is_some_and(|p| p.to_ascii_lowercase().ends_with("\\shellexperiencehost.exe")) {
++            return Some((h, pid));
++        }
++    }
++    None
++}
++/// Its host starts late, and may start anew.
++fn look() {
++    unsafe {
++        if !WINDOW.get().is_invalid() && IsWindow(Some(WINDOW.get())).as_bool() {
++            return;
++        }
++        if let Some(k) = HOOK.take() {
++            let _ = UnhookWinEvent(k);
++        }
++        WINDOW.set(HWND::default());
++        KNOWN.store(0, Relaxed);
++        let Some((h, pid)) = find() else { return };
++        WINDOW.set(h);
++        KNOWN.store(h.0 as isize, Relaxed);
++        HOOK.set(Some(SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED, None, Some(heard), pid, 0, WINEVENT_OUTOFCONTEXT)));
++    }
++}
++
++/// Says when it comes and when it is gone.
++pub fn watch(post: Post<bool>) {
++    crate::util::thread("banner", move || unsafe {
++        POST.set(Some(post));
++        look();
++        SetTimer(None, 0, 2000, None);
++        let mut m = MSG::default();
++        while GetMessageW(&mut m, None, 0, 0).as_bool() {
++            if m.message == WM_TIMER {
++                look();
++            }
++            DispatchMessageW(&m);
++        }
++    });
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn it_stands_in_the_middle_or_beside_all_screens() {
++        let main = RECT { left: 0, top: 0, right: 2560, bottom: 1440 };
++        assert_eq!(spot(TOP, (495, 190), main, (0, 0)), Some((1032, 0)));
++        assert_eq!(spot(AWAY, (495, 190), main, (-1920, -300)), Some((-2815, -890)));
++        assert_eq!(spot(CORNER, (495, 190), main, (0, 0)), None);
++    }
++}
+diff --git a/crates/platform/src/behind.rs b/crates/platform/src/behind.rs
+new file mode 100644
+index 0000000..8291290
+--- /dev/null
++++ b/crates/platform/src/behind.rs
+@@ -0,0 +1,53 @@
++//! What colour the desktop has at a place: the wallpaper, or the program that lies there.
++use crate::image;
++use windows::Win32::Graphics::Gdi::*;
++
++/// The colour most of a rectangle of the desktop has, as `0xrrggbb`. Takes a few milliseconds.
++pub fn colour((l, t, r, b): (i32, i32, i32, i32)) -> Option<u32> {
++    // Every few pixels one is enough.
++    let (w, h) = (((r - l) / 8).clamp(1, 400), ((b - t) / 3).clamp(1, 40));
++    if r <= l || b <= t {
++        return None;
++    }
++    unsafe {
++        let screen = GetDC(None);
++        let dc = CreateCompatibleDC(Some(screen));
++        let bmp = CreateCompatibleBitmap(screen, w, h);
++        let old = SelectObject(dc, bmp.into());
++        SetStretchBltMode(dc, COLORONCOLOR);
++        let ok = StretchBlt(dc, 0, 0, w, h, Some(screen), l, t, r - l, b - t, SRCCOPY).as_bool();
++        SelectObject(dc, old);
++        let px = ok.then(|| image::from_hbitmap(bmp)).flatten();
++        let _ = DeleteObject(bmp.into());
++        let _ = DeleteDC(dc);
++        ReleaseDC(None, screen);
++        most(&px?.bgra)
++    }
++}
++
++/// The mean of the largest group of like colours. The mean of everything would be mud: of a white page with black
++/// letters it is grey.
++fn most(bgra: &[u8]) -> Option<u32> {
++    let bin = |q: &[u8]| (q[2] >> 5) as usize * 64 + (q[1] >> 5) as usize * 8 + (q[0] >> 5) as usize;
++    let mut sums = vec![[0u32; 4]; 512];
++    for q in bgra.chunks_exact(4) {
++        let s = &mut sums[bin(q)];
++        for (s, v) in s.iter_mut().zip([q[2], q[1], q[0], 1]) {
++            *s += v as u32;
++        }
++    }
++    let s = sums.iter().max_by_key(|s| s[3]).filter(|s| s[3] > 0)?;
++    Some((s[0] / s[3]) << 16 | (s[1] / s[3]) << 8 | s[2] / s[3])
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn letters_do_not_change_the_colour_of_a_page() {
++        let page = [250u8, 251, 252, 255].repeat(70);
++        let ink = [10u8, 10, 10, 255].repeat(30);
++        assert_eq!(most(&[page, ink].concat()), Some(0xfcfbfa));
++        assert_eq!(most(&[]), None);
++    }
++}
+diff --git a/crates/platform/src/lib.rs b/crates/platform/src/lib.rs
+index 712b536..1c46285 100644
+--- a/crates/platform/src/lib.rs
++++ b/crates/platform/src/lib.rs
+@@ -5,6 +5,8 @@
+ pub mod agents;
+ pub mod apps;
+ pub mod audio;
++pub mod banner;
++pub mod behind;
+ pub mod clipboard;
+ pub mod files;
+ pub mod image;
+diff --git a/crates/platform/src/notify.rs b/crates/platform/src/notify.rs
+index 0560815..5d9b316 100644
+--- a/crates/platform/src/notify.rs
++++ b/crates/platform/src/notify.rs
+@@ -2,7 +2,7 @@
+ use crate::sqlite::Db;
+ use crate::Post;
+ use smooth_core::looks::Looks;
+-use smooth_core::toast::{face, lines, link, Face};
++use smooth_core::toast::{face, lines, link, stays, Face};
+ use std::collections::HashSet;
+ use std::ffi::CStr;
+ use std::fs::File;
+@@ -25,6 +25,8 @@ pub struct Note {
+     pub face: Option<Face>,
+     /// Where a click leads, when the notification says so itself.
+     pub link: Option<String>,
++    /// It has to be answered in the window of Windows.
++    pub stays: bool,
+ }
+ #[derive(Clone, Debug, PartialEq)]
+ pub enum Event {
+@@ -78,10 +80,16 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
+             at: at.parse::<i64>().unwrap_or(0) / 10_000_000 - 11_644_473_600,
+             face: face(&xml),
+             link: link(&xml),
++            stays: stays(&xml),
+         });
+     }
+     Some(out)
+ }
++/// Which ones there are, from the same list. Asking Windows takes seconds, and it writes the whole list anew each time.
++fn listed() -> Option<Vec<u32>> {
++    let rows = Db::open(&database()?)?.rows(c"SELECT Id FROM Notification WHERE Type = 'toast' AND Id > ?1", 0)?;
++    Some(rows.into_iter().filter_map(|r| r.first()?.parse().ok()).collect())
++}
+ /// The official way, in case the other one stops working.
+ fn ask(n: &UserNotification) -> Result<Note> {
+     // Windows does not say who sent it when the program was not installed as a package.
+@@ -105,6 +113,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
+         at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,
+         face: None,
+         link: None,
++        stays: false,
+     })
+ }
+ 
+@@ -164,11 +173,23 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
+                 looks.again();
+                 continue;
+             }
+-            let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) else {
+-                looks.again();
+-                continue;
++            let official = || l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()).ok();
++            let ids: Vec<u32> = match listed() {
++                Some(ids) => ids,
++                // Windows is just writing it.
++                None if late < 5 => {
++                    late += 1;
++                    looks.again();
++                    continue;
++                }
++                None => {
++                    let Some(list) = official() else {
++                        looks.again();
++                        continue;
++                    };
++                    (&list).into_iter().filter_map(|n| n.Id().ok()).collect()
++                }
+             };
+-            let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
+             still_gone(&mut gone, &ids, cleared);
+             cleared = false;
+             if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
+@@ -181,7 +202,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
+                     looks.again();
+                     continue;
+                 }
+-                None => list.into_iter().filter_map(|n| ask(&n).ok()).collect(),
++                None => official().map_or(vec![], |list| list.into_iter().filter_map(|n| ask(&n).ok()).collect()),
+             };
+             // One that is not written down yet is there the next time. If it never is, that is that.
+             late = if now.len() < ids.len() && late < 5 { late + 1 } else { 0 };
+@@ -213,6 +234,29 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
+ mod tests {
+     use super::*;
+ 
++    /// Both ways to the list, for comparison: `cargo test -p smooth-platform --lib -- --ignored --nocapture both_lists`
++    #[test]
++    #[ignore]
++    fn both_lists() {
++        use std::time::Instant;
++        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
++        let l = UserNotificationListener::Current().unwrap();
++        for _ in 0..3 {
++            let t = Instant::now();
++            let s = l.GetAccessStatus();
++            let status = t.elapsed();
++            let t = Instant::now();
++            let mut official: Vec<u32> = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()).map(|v| (&v).into_iter().filter_map(|n| n.Id().ok()).collect()).unwrap_or_default();
++            let asked = t.elapsed();
++            let t = Instant::now();
++            let mut ours = listed().unwrap();
++            let read = t.elapsed();
++            official.sort();
++            ours.sort();
++            println!("status {s:?} {status:?}, official {} {asked:?}, ours {} {read:?}, same {}", official.len(), ours.len(), official == ours);
++        }
++    }
++
+     #[test]
+     fn cleared_notifications_stay_gone_until_windows_drops_them() {
+         let mut gone = HashSet::new();
 diff --git a/crates/platform/src/sqlite.rs b/crates/platform/src/sqlite.rs
 index ffea09d..0362a4e 100644
 --- a/crates/platform/src/sqlite.rs
@@ -1307,6 +1735,45 @@ index ffea09d..0362a4e 100644
      fn sqlite3_open_v2(path: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int;
      fn sqlite3_close(db: *mut c_void) -> c_int;
      fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, len: c_int, st: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
+diff --git a/crates/shapes/src/color.rs b/crates/shapes/src/color.rs
+index a3affce..e8b21cd 100644
+--- a/crates/shapes/src/color.rs
++++ b/crates/shapes/src/color.rs
+@@ -146,6 +146,19 @@ pub struct Palette {
+ }
+ 
+ impl Palette {
++    /// For glass that is to look like what lies behind it: letters that can be read on that colour, and the colour
++    /// itself, moved a little where they could not. Top and bottom are a touch off, so that the edge can be seen.
++    pub fn on(behind: Color, accent: Color, strength: f32) -> (Self, (Color, Color)) {
++        let dark = Color::WHITE.contrast(behind) >= rgb(0x16161a).contrast(behind);
++        let mut p = Self::new(dark, accent, strength);
++        let (away, against) = if dark { (Color::BLACK, Color::WHITE) } else { (Color::WHITE, Color::BLACK) };
++        let mut c = behind;
++        while p.text.contrast(c) < 7.0 {
++            c = c.mix(away, 0.08);
++        }
++        p.rim = against.alpha(if dark { 0.13 } else { 0.10 });
++        (p, (c.mix(against, 0.05), c.mix(against, 0.02)))
++    }
+     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
+         let (h, _, _) = accent.hsl();
+         let strength = strength.clamp(0.3, 0.95);
+@@ -209,6 +222,14 @@ impl Palette {
+ mod tests {
+     use super::*;
+     #[test]
++    fn letters_can_be_read_whatever_is_behind() {
++        for hex in [0xffffff, 0xf3f3f3, 0x808080, 0x777777, 0x0a1024, 0, 0xff0000, 0x00ff00, 0x2563eb, 0xffd400] {
++            let (p, (top, bottom)) = Palette::on(rgb(hex), rgb(0xa78bfa), 0.7);
++            assert!(p.text.contrast(top) > 5.5 && p.text.contrast(bottom) > 5.5, "{hex:06x}");
++        }
++        assert!(!Palette::on(Color::WHITE, rgb(0xa78bfa), 0.7).0.dark && Palette::on(rgb(0x0a1024), rgb(0xa78bfa), 0.7).0.dark);
++    }
++    #[test]
+     fn hsl_round_trip() {
+         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {
+             let (h, s, l) = rgb(c).hsl();
 diff --git a/crates/shell/Cargo.toml b/crates/shell/Cargo.toml
 index 936270d..f024ce7 100644
 --- a/crates/shell/Cargo.toml
@@ -1343,10 +1810,380 @@ index 94d1186..60a4df2 100644
          // The program works without it, for those who build without the resource compiler.
          println!("cargo:warning=no icon: {e}");
 diff --git a/crates/shell/src/app.rs b/crates/shell/src/app.rs
-index 208c439..82aee00 100644
+index 208c439..eca5086 100644
 --- a/crates/shell/src/app.rs
 +++ b/crates/shell/src/app.rs
-@@ -2034,8 +2034,8 @@ impl App {
+@@ -44,6 +44,8 @@ pub enum Tick {
+     Windows,
+     /// Is anything covering a screen?
+     Look,
++    /// What colour does it have, there where the bar is?
++    Behind,
+     Cover,
+     Tip,
+     /// The pointer left a preview.
+@@ -52,6 +54,10 @@ pub enum Tick {
+     Passing,
+     /// Put what was chosen where the user was writing.
+     Paste,
++    /// The island of a notification opens, or closes.
++    Drop,
++    /// What is in the window of Windows should be known by now.
++    Banner,
+     /// The picture of a screenshot reaches the pill.
+     Land,
+     /// What is being dragged hangs straight again.
+@@ -92,6 +98,29 @@ struct TrayMenu {
+     focus: MenuFocus,
+ }
+ 
++/// The window Windows tells its news in, and what has become of them.
++#[derive(Default)]
++struct Banner {
++    up: bool,
++    /// When it came last.
++    at: Option<Instant>,
++    /// What it says has been read.
++    read: bool,
++    /// It has to be seen itself: something to be answered there, like an alarm with its buttons,
++    answer: Option<(u32, Instant)>,
++    /// or something that could not be read so far.
++    unread: bool,
++    /// When something was read that has had no window yet. Of several at once Windows shows one after the other.
++    waiting: Vec<Instant>,
++    /// Read before the window came. Whether Windows shows it at all is up to its settings.
++    early: Option<(notify::Note, Instant)>,
++}
++/// How far apart a notification and its window may be, and how long one may wait for others to be shown first.
++const NEAR: Duration = Duration::from_secs(4);
++const QUEUE: Duration = Duration::from_secs(40);
++/// Windows writes them down a moment after it shows them.
++const WRITTEN: Duration = Duration::from_millis(2600);
++
+ /// After this many failures the taskbar comes back while we keep trying.
+ const GIVE_BACK: u32 = 3;
+ /// How long a login code is offered.
+@@ -220,6 +249,7 @@ pub struct App {
+     pub shots: smooth_core::stash::ShotOffers,
+     /// What Windows shows the volume in, and whether the pill does it instead.
+     bubble: (isize, smooth_core::bubble::Bubble),
++    banner: Banner,
+     /// The last version of a screenshot that is being drawn on.
+     pub sketch: Option<u64>,
+     /// What is being dragged into another program.
+@@ -229,6 +259,8 @@ pub struct App {
+     apps_at: Option<Instant>,
+     /// How long to wait before each further look at them, the next one last.
+     apps_again: Vec<u64>,
++    /// The same for what lies behind the bar.
++    behind_again: Vec<u64>,
+     /// About updates, from one run to the next.
+     memory: Memory,
+     /// The pins the order of the apps was made for.
+@@ -323,11 +355,13 @@ impl App {
+             flight: None,
+             shots: Default::default(),
+             bubble: Default::default(),
++            banner: Banner::default(),
+             sketch: None,
+             taking: None,
+             reveal: false,
+             apps_at: None,
+             apps_again: vec![],
++            behind_again: vec![],
+             memory: store::load(&crate::update::memory_file()),
+             pins_were: vec![],
+             quit: false,
+@@ -347,11 +381,14 @@ impl App {
+         wins::watch(a.link.post(Msg::Windows));
+         os::privacy::watch(a.link.post(Msg::InUse));
+         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
++        if !a.run.trial {
++            os::banner::watch(a.link.post(Msg::Banner));
++        }
+         a.refresh_apps();
+         a.wallpaper();
+         a.power();
+         let now = Instant::now();
+-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
++        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Behind] {
+             a.at(t, now);
+         }
+         a.arrived();
+@@ -521,6 +558,12 @@ impl App {
+         }
+         // When does what the pill shows run out?
+         let now = Instant::now();
++        let island = self.st.cfg.alerts.island;
++        let stages = self.st.toast.iter().filter(|_| island).flat_map(|t| [t.from + DROP_IN, t.until - DROP_OUT]);
++        if let Some(t) = stages.filter(|t| *t > now).min() {
++            self.cancel(Tick::Drop);
++            self.at(Tick::Drop, t);
++        }
+         let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
+             self.cancel(Tick::Pill);
+@@ -590,6 +633,15 @@ impl App {
+                 self.shot_expires();
+                 self.dirty |= topic::PILL | topic::NOTES;
+             }
++            Tick::Drop => {
++                // It stays while it is pointed at.
++                let looked_at = matches!(self.hover, Some((_, Slot::Notice, _)));
++                if let Some(t) = self.st.toast.as_mut().filter(|t| looked_at && t.from + DROP_IN * 2 < Instant::now()) {
++                    t.until = Instant::now() + Duration::from_millis(1500);
++                }
++                self.dirty |= topic::NOTES;
++            }
++            Tick::Banner => self.banner_read(),
+             Tick::Paste => self.go_on_pasting(),
+             Tick::Land => self.land(),
+             Tick::Level => self.level(),
+@@ -610,6 +662,14 @@ impl App {
+                 self.look_around();
+                 self.after(Tick::Look, 2000);
+             }
++            Tick::Behind => {
++                self.behind();
++                // Wallpapers change by themselves.
++                let next = self.behind_again.pop().unwrap_or(20_000);
++                if self.st.cfg.look.bar_follow && self.visible {
++                    self.after(Tick::Behind, next);
++                }
++            }
+             Tick::Cover => taskbar::cover_again(),
+             Tick::Tip => self.show_tip(),
+             Tick::Unhover => {
+@@ -620,6 +680,8 @@ impl App {
+             Tick::Reveal => {
+                 if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
+                     self.revealed = Some(s.m.id);
++                    // Nothing is in the way yet, and it comes out in the right colour.
++                    self.behind();
+                     self.look_around();
+                 }
+             }
+@@ -980,9 +1042,11 @@ impl App {
+                 self.dirty |= topic::PRIVACY;
+             }
+             Msg::Notes(e) => self.notes(e),
++            Msg::Banner(up) => self.banner(up),
+             Msg::Tray(e) => self.tray(e),
+             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
+             Msg::Windows(wins::Change::Foreground) => {
++                self.moved_behind();
+                 self.tray_foreground(false);
+                 if self.game {
+                     self.after(Tick::Windows, 40);
+@@ -1198,6 +1262,7 @@ impl App {
+             reduced: !sys.animations,
+         };
+         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
++        self.st.mark = accent;
+     }
+     /// Without transparency in Windows there is nothing to blur.
+     fn solid(&self) -> bool {
+@@ -1328,6 +1393,7 @@ impl App {
+     /// Hide the taskbar, take the keys: whatever the settings say.
+     pub fn take_over(&mut self) {
+         self.take_keys();
++        self.place_banner();
+         let g = &self.st.cfg.general;
+         let on = !self.run.trial;
+         if on && g.replace_taskbar {
+@@ -1479,6 +1545,7 @@ impl App {
+             for s in &self.screens {
+                 s.vanish(game);
+             }
++            self.place_banner();
+             self.dirty |= topic::CLOCK;
+         }
+         if let Some(m) = self.revealed {
+@@ -1498,12 +1565,33 @@ impl App {
+         }
+         self.aside();
+     }
++    /// Something else lies behind the bar now. Look as soon as it can be there, and again in case it takes its time.
++    fn moved_behind(&mut self) {
++        self.behind_again = vec![500, 150, 60];
++        self.later(Tick::Behind, 25);
++    }
++    /// Give the bar the colour of what lies behind it.
++    fn behind(&mut self) {
++        if !self.st.cfg.look.bar_follow || self.game {
++            return;
++        }
++        for s in self.screens.iter_mut().filter(|s| !self.covered.contains(&s.m.id)) {
++            if let Some(c) = s.backyard(&self.st).and_then(os::behind::colour) {
++                s.follow(&self.st, self.motion, smooth_core::color::rgb(c));
++            }
++        }
++    }
+     /// Show as much of the bar on each screen as is wanted there.
+     pub fn aside(&mut self) {
+         for n in 0..self.screens.len() {
+             let id = self.screens[n].m.id;
+             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
+             self.screens[n].keep_off(&self.st, full);
++            let crowded = full || self.reached.contains(&id);
++            if crowded != self.screens[n].crowded() {
++                self.moved_behind();
++            }
++            self.screens[n].crowd(&self.st, self.motion, crowded);
+             let s = &self.screens[n];
+             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+             // It does not leave from under the pointer, except for something that is full screen.
+@@ -1523,7 +1611,7 @@ impl App {
+                 away,
+                 revealed: self.revealed == Some(id),
+                 used: panel == Some(false) && !shot || panel.is_none() && menu,
+-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
++                middle: panel == Some(true) || cargo || self.st.notice().is_some_and(|t| t.monitor == id) || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                 news: pointed || shot || self.news(full),
+             });
+             if s.side != side {
+@@ -1543,7 +1631,7 @@ impl App {
+         // A code is offered for longer than anyone wants the pill in the way.
+         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
+         let shot = st.shot.is_some_and(|s| s.until > now);
+-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
++        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.pill() == Pill::Toast || code)
+     }
+     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
+     pub fn pointer(&self) -> (i32, i32) {
+@@ -1705,7 +1793,7 @@ impl App {
+                 }
+             }
+             What::Clips => self.open_clips(),
+-            What::Home => {
++            What::Home | What::Calendar => {
+                 self.st.day = self.st.today();
+                 self.st.now = util::local_now();
+             }
+@@ -1828,11 +1916,27 @@ impl App {
+                 let notes = &self.st.notes;
+                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
+                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
++                if !fresh.is_empty() {
++                    // The oldest is the one in the window, unless that was known already.
++                    let own = self.banner.up && !self.banner.read;
++                    self.banner.waiting.extend(fresh.iter().rev().skip(own as usize).map(|_| Instant::now()));
++                    if own {
++                        (self.banner.read, self.banner.unread) = (true, false);
++                    }
++                    if let Some(n) = fresh.iter().find(|n| n.stays) {
++                        self.banner.answer = Some((n.id, Instant::now()));
++                        // The island makes room for it.
++                        if let Some(t) = self.st.toast.as_mut().filter(|_| self.st.cfg.alerts.island) {
++                            t.until = t.until.min(Instant::now() + DROP_OUT);
++                        }
++                    }
++                }
+                 for n in fresh.into_iter().rev() {
+                     self.toast(n);
+                 }
+             }
+         }
++        self.place_banner();
+         self.dirty |= topic::NOTES;
+     }
+     pub fn quiet(&self) -> bool {
+@@ -1863,14 +1967,82 @@ impl App {
+             }
+         }
+         if self.st.cfg.alerts.in_pill && !self.quiet() {
+-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
++            // With an island of its own it stands in for the window of Windows, so it comes only when that does.
++            // A balloon of the notification area, which is ours, never has a window.
++            if self.st.cfg.alerts.island && !self.run.trial && n.id != 0 {
++                if n.stays || self.plain() {
++                    return;
++                }
++                if !self.banner.up && self.banner.at.is_none_or(|t| t.elapsed() > NEAR) {
++                    self.banner.early = Some((n, Instant::now()));
++                    return;
++                }
++            }
++            self.st.toast = Some(self.told(n, secs));
+             self.dirty |= topic::NOTES;
+         }
+     }
++    fn told(&self, note: notify::Note, time: Duration) -> Toast {
++        let now = Instant::now();
++        // The next one takes the place of the last without closing first.
++        let from = if self.st.notice().is_some() { now.checked_sub(DROP_IN).unwrap_or(now) } else { now };
++        Toast { note, from, until: now + time, monitor: self.here(), to: To::Sender }
++    }
++    /// Windows has begun to show a notification, or is done with it.
++    fn banner(&mut self, up: bool) {
++        self.banner.up = up;
++        if !up {
++            self.banner.unread = false;
++            self.cancel(Tick::Banner);
++            return self.place_banner();
++        }
++        self.banner.at = Some(Instant::now());
++        self.banner.waiting.retain(|t| t.elapsed() < QUEUE);
++        self.banner.read = !self.banner.waiting.is_empty();
++        if self.banner.read {
++            self.banner.waiting.remove(0);
++        }
++        self.place_banner();
++        match self.banner.early.take().filter(|e| e.1.elapsed() < NEAR) {
++            Some((n, _)) => {
++                let time = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
++                self.st.toast = Some(self.told(n, time));
++                self.dirty |= topic::NOTES;
++            }
++            None => self.later(Tick::Banner, 60),
++        }
++    }
++    /// The window of Windows is needed until what it asks is answered, which takes it off the list.
++    fn plain(&self) -> bool {
++        let there = |(id, since): (u32, Instant)| (self.banner.up || since.elapsed() < QUEUE) && self.st.notes.iter().any(|n| n.id == id);
++        self.banner.unread || self.banner.answer.is_some_and(there)
++    }
++    /// Ask again until it is known what the window says. If that takes too long, let it speak for itself.
++    fn banner_read(&mut self) {
++        if self.banner.read || !self.banner.up {
++            return;
++        }
++        if self.banner.at.is_some_and(|t| t.elapsed() > WRITTEN) {
++            self.banner.unread = true;
++            return self.place_banner();
++        }
++        self.to.notes(notify::Cmd::Look);
++        self.later(Tick::Banner, 200);
++    }
++    /// Out of sight while the island tells everything; otherwise at the top, where it is not in the way of the bar.
++    fn place_banner(&self) {
++        let a = &self.st.cfg.alerts;
++        let instead = a.island && a.in_pill && self.to.notes.is_some() && !self.st.notes_denied && !self.game && !self.plain();
++        os::banner::place(match instead {
++            _ if self.run.trial || self.st.cfg.bar.edge == Edge::Top && !instead => os::banner::CORNER,
++            true => os::banner::AWAY,
++            false => os::banner::TOP,
++        });
++    }
+     /// A message of our own.
+     pub fn say(&mut self, title: &str, body: &str) {
+-        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
+-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
++        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None, stays: false };
++        self.st.toast = Some(self.told(n, Duration::from_secs(self.st.cfg.alerts.seconds as u64)));
+         crate::uia::announce(self, &format!("{title} {body}"));
+         self.dirty |= topic::NOTES;
+     }
+@@ -1955,7 +2127,7 @@ impl App {
+                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
+                 if !self.st.cfg.alerts.muted.contains(&id) {
+                     let app = self.st.app_name(&id);
+-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
++                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None, stays: false });
+                 }
+             }
+         }
+@@ -2034,8 +2206,8 @@ impl App {
          self.after(Tick::Clean, 40_000);
          let own = own.to_string();
          match news {
@@ -1357,7 +2194,7 @@ index 208c439..82aee00 100644
              None => {}
          }
      }
-@@ -2080,7 +2080,7 @@ impl App {
+@@ -2080,7 +2252,7 @@ impl App {
              if looking {
                  return;
              }
@@ -1366,6 +2203,27 @@ index 208c439..82aee00 100644
          }
      }
      /// A timer goes on in the next copy.
+@@ -2154,6 +2326,7 @@ impl App {
+         }
+         if now.reads_notifications() != self.to.notes.is_some() {
+             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
++            self.place_banner();
+             self.st.notes.clear();
+             self.st.notes_denied = false;
+         }
+diff --git a/crates/shell/src/input.rs b/crates/shell/src/input.rs
+index 669cb05..97af119 100644
+--- a/crates/shell/src/input.rs
++++ b/crates/shell/src/input.rs
+@@ -636,7 +636,7 @@ impl App {
+         self.volume_shown();
+     }
+     pub fn volume_shown(&mut self) {
+-        self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
++        self.st.volume_until = Some(Instant::now() + Duration::from_millis(2000));
+         self.dirty |= topic::SOUND | topic::PILL;
+     }
+ 
 diff --git a/crates/shell/src/install.rs b/crates/shell/src/install.rs
 index 2014b57..3157dec 100644
 --- a/crates/shell/src/install.rs
@@ -1449,19 +2307,67 @@ index 2014b57..3157dec 100644
      }
  }
  
+diff --git a/crates/shell/src/jobs.rs b/crates/shell/src/jobs.rs
+index 380cf07..5ee1b82 100644
+--- a/crates/shell/src/jobs.rs
++++ b/crates/shell/src/jobs.rs
+@@ -32,6 +32,8 @@ pub enum Msg {
+     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
+     InUse(os::privacy::InUse),
+     Notes(os::notify::Event),
++    /// The window Windows shows notifications in came up, or is gone.
++    Banner(bool),
+     Tray(os::tray::Event),
+     Windows(os::wins::Change),
+     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
+diff --git a/crates/shell/src/layout.rs b/crates/shell/src/layout.rs
+index 4fb5aad..b47ffea 100644
+--- a/crates/shell/src/layout.rs
++++ b/crates/shell/src/layout.rs
+@@ -87,6 +87,12 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
+     rect(x, y, w, h)
+ }
+ 
++/// The island of a notification: in the middle of the edge the bar is not at.
++pub fn notice(st: &State, ctx: Ctx, (w, h): (f32, f32)) -> Rect {
++    let w = w.min((ctx.w - 2.0 * MARGIN).max(1.0));
++    rect(((ctx.w - w) / 2.0).round(), if st.cfg.bar.edge == Edge::Bottom { MARGIN + 2.0 } else { ctx.h - MARGIN - 2.0 - h }, w, h)
++}
++
+ /// A panel of size `s` that floats next to `from`, away from the edge.
+ pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
+     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
 diff --git a/crates/shell/src/overlay.rs b/crates/shell/src/overlay.rs
-index af5b852..681e5a1 100644
+index af5b852..985c578 100644
 --- a/crates/shell/src/overlay.rs
 +++ b/crates/shell/src/overlay.rs
 @@ -9,6 +9,7 @@ use crate::win;
  use smooth_compose::parts::{Frame, Lens};
  use smooth_compose::play::{Away, Carrier, Held, Touch};
  use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-+use smooth_core::color::Color;
++use smooth_core::color::{Color, Palette};
  use smooth_core::config::{Edge, Island};
  use smooth_core::{rect, Rect};
  use smooth_motion::Motion;
-@@ -142,6 +143,8 @@ pub struct Overlay {
+@@ -57,7 +58,7 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
+ pub fn panel_owner(w: &What) -> Option<Island> {
+     match w {
+         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
+-        What::Quick(_) => Some(Island::Status),
++        What::Quick(_) | What::Calendar => Some(Island::Status),
+         _ => None,
+     }
+ }
+@@ -125,6 +126,8 @@ pub enum Slot {
+     Menu,
+     Sheet,
+     Pop,
++    /// The island of a notification.
++    Notice,
+     Bar(Island),
+ }
+ 
+@@ -142,6 +145,8 @@ pub struct Overlay {
      panels: ContainerVisual,
      touch: Touch,
      style: GlassStyle,
@@ -1470,15 +2376,64 @@ index af5b852..681e5a1 100644
      wall: Option<Layer>,
      lens: Lens,
      thumbs: Thumbs,
-@@ -211,6 +214,7 @@ impl Overlay {
+@@ -156,6 +161,7 @@ pub struct Overlay {
+     sheet: Option<Surface>,
+     menu: Option<Surface>,
+     tip: Option<Surface>,
++    notice: Option<Surface>,
+     /// The picture under the pointer, and the outline and the shade of the place the window goes to.
+     cargo: Option<Surface>,
+     target: Option<[Frame; 2]>,
+@@ -175,6 +181,21 @@ pub struct Overlay {
+     /// Something is full screen here, and the edge belongs to it.
+     kept_off: bool,
+     hide_at: Option<Instant>,
++    /// A window lies behind the islands, so less of it shows through them than of the wallpaper.
++    crowded: bool,
++    /// The colour of what lies behind them, and what goes with it.
++    behind: Option<Color>,
++    bar_pal: Palette,
++    /// What the island of a notification is made of. It lies elsewhere, so it does not follow.
++    note_style: GlassStyle,
++}
++
++/// How solid glass with a colour of its own is over windows, where letters would shine through.
++const DENSE: f32 = 0.95;
++
++/// How islands move, which may be livelier than the rest.
++fn lively(st: &State, motion: Motion) -> Motion {
++    Motion { reduced: motion.reduced && !st.cfg.look.lively, ..motion }
+ }
+ 
+ impl Overlay {
+@@ -211,6 +232,8 @@ impl Overlay {
              panels,
              touch,
              style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
 +            bar_style: Self::bar_style(gfx, Backdrop::Solid, scale, st)?,
++            note_style: Self::bar_style(gfx, Backdrop::Solid, scale, st)?,
              wall: None,
              lens: Lens::new(gfx)?,
              thumbs: Thumbs::new(show),
-@@ -248,6 +252,15 @@ impl Overlay {
+@@ -224,6 +247,7 @@ impl Overlay {
+             sheet: None,
+             menu: None,
+             tip: None,
++            notice: None,
+             cargo: None,
+             target: None,
+             leaving: vec![],
+@@ -236,6 +260,9 @@ impl Overlay {
+             unseen: false,
+             kept_off: false,
+             hide_at: None,
++            crowded: false,
++            behind: None,
++            bar_pal: st.pal,
+         };
+         win::visible(show, true);
+         win::visible(input, true);
+@@ -248,6 +275,83 @@ impl Overlay {
              0.55
          }
      }
@@ -1487,42 +2442,328 @@ index af5b852..681e5a1 100644
 +        let mut s = GlassStyle::new(gfx, backdrop, scale, if look.bar_shadow { Self::shadow(st) } else { 0.0 })?;
 +        // A little light from above, as on the glass.
 +        s.paint = Color::parse(if st.pal.dark { &look.bar_dark } else { &look.bar_light })
-+            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })))
-+            .map(|(top, bottom)| (top.alpha(look.bar_opacity), bottom.alpha(look.bar_opacity)));
++            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })));
 +        Ok(s)
++    }
++    /// How much of what is behind the islands their colour hides. Glass has its own ways.
++    fn density(&self, st: &State, crowded: bool) -> f32 {
++        let o = st.cfg.look.bar_opacity;
++        if self.bar_style.paint.is_none() {
++            1.0
++        } else if crowded && !self.bar_style.blurred {
++            o.max(DENSE)
++        } else {
++            o
++        }
++    }
++    /// A window has come to lie behind the bar, or has gone from there.
++    pub fn crowd(&mut self, st: &State, motion: Motion, on: bool) {
++        if std::mem::replace(&mut self.crowded, on) != on {
++            let _ = self.dress(st, motion, false);
++            let v = self.density(st, on);
++            for (_, s) in &self.bar {
++                let _ = s.glass.density(v, motion.popover());
++            }
++        }
++    }
++    pub fn crowded(&self) -> bool {
++        self.crowded
++    }
++    /// What lies behind the bar has this colour now.
++    pub fn follow(&mut self, st: &State, motion: Motion, c: Color) {
++        let near = |o: Color| (o.r - c.r).abs().max((o.g - c.g).abs()).max((o.b - c.b).abs()) < 0.03;
++        if !self.behind.is_some_and(near) {
++            self.behind = Some(c);
++            // Of clear glass only the letters change, and only between dark and light.
++            let clear = self.density(st, self.crowded) == 0.0;
++            if clear && Palette::on(c, st.mark, st.cfg.look.tint).0.dark == self.bar_pal.dark {
++                return;
++            }
++            let _ = self.dress(st, motion, false);
++        }
++    }
++    /// Give the bar its colours. `anew`: its style has just been made.
++    fn dress(&mut self, st: &State, motion: Motion, anew: bool) -> Result<()> {
++        let was = self.bar_pal.dark;
++        let own = self.behind.filter(|_| st.cfg.look.bar_follow).map(|c| Palette::on(c, st.mark, st.cfg.look.tint));
++        self.bar_pal = own.map_or(st.pal, |o| o.0);
++        if let Some((_, paint)) = own {
++            self.bar_style.paint = Some(paint);
++            self.bar_style.blurred = self.crowded && matches!(self.bar_style.backdrop, Backdrop::Live);
++        }
++        let cx = Cx { gfx: &self.gfx, st, pal: self.bar_pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        for (_, s) in &mut self.bar {
++            if anew || was != self.bar_pal.dark {
++                s.redo(&cx, &self.bar_style)?;
++            } else if own.is_some() {
++                s.glass.style(&self.bar_style, &self.bar_pal)?;
++            }
++        }
++        Ok(())
++    }
++    /// Where to look for the colour behind the bar, on the desktop: at its place while it is away, else right beside it.
++    pub fn backyard(&self, st: &State) -> Option<(i32, i32, i32, i32)> {
++        let (_, t, _, b) = self.area(st);
++        let at = |x: f32| self.m.x + (x * self.scale) as i32;
++        let l = self.bar.iter().map(|b| b.1.rect.x).fold(f32::MAX, f32::min);
++        let r = self.bar.iter().map(|b| b.1.rect.right()).fold(0.0, f32::max);
++        let (near, far) = ((6.0 * self.scale) as i32, (26.0 * self.scale) as i32);
++        (l < r).then(|| match st.cfg.bar.edge {
++            _ if self.side != Side::Here => (at(l), t, at(r), b),
++            Edge::Bottom => (at(l), t - far, at(r), t - near),
++            Edge::Top => (at(l), b + near, at(r), b + far),
++        })
 +    }
      /// Pixels of the window as units of the interface.
      pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
          (x as f32 / self.scale, y as f32 / self.scale)
-@@ -271,9 +284,13 @@ impl Overlay {
+@@ -271,9 +375,19 @@ impl Overlay {
              }
              None => Backdrop::Live,
          };
 +        self.bar_style = Self::bar_style(&self.gfx, backdrop.clone(), self.scale, st)?;
++        self.note_style = Self::bar_style(&self.gfx, backdrop.clone(), self.scale, st)?;
          self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
-         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 -        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
-+        for (_, s) in &mut self.bar {
-+            s.redo(&cx, &self.bar_style)?;
++        self.dress(st, motion, true)?;
++        let density = self.density(st, self.crowded);
++        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        for (_, s) in &self.bar {
++            s.glass.density(density, Duration::ZERO)?;
++        }
++        if let Some(s) = &mut self.notice {
++            s.redo(&cx, &self.note_style)?;
 +        }
 +        for s in [&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten() {
              s.redo(&cx, &self.style)?;
          }
          self.target = None;
-@@ -379,7 +396,7 @@ impl Overlay {
+@@ -345,10 +459,13 @@ impl Overlay {
+         }
+         let bottom = st.cfg.bar.edge == Edge::Bottom;
+         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
+-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        let cx = Cx { gfx: &self.gfx, st, pal: self.bar_pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+         let size = (self.m.w as f32, self.m.h as f32);
+         let first = self.bar.is_empty();
++        let moves = lively(st, motion);
++        let own = Cx { motion: moves, ..cx };
+         let unseen = std::mem::take(&mut self.unseen);
++        let density = self.density(st, self.crowded);
+ 
+         let mut old = std::mem::take(&mut self.bar);
+         for (i, r) in &places {
+@@ -361,10 +478,11 @@ impl Overlay {
+                     // Growing swings a little, going back does not.
+                     let spring = match panel {
+                         _ if held || unseen => None,
+-                        None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
++                        None if r.w <= s.rect.w && r.h <= s.rect.h => moves.retreat(),
++                        None => moves.panel(),
+                         _ => motion.panel(),
+                     };
+-                    s.update(&cx, &what, *r, dirty, spring)?;
++                    s.update(if *i == Island::Pill && panel.is_none() { &own } else { &cx }, &what, *r, dirty, spring)?;
+                     if opens || held {
+                         s.glass.lift(0.0, motion.feedback())?;
+                         // Panels lie above the other islands.
+@@ -379,7 +497,8 @@ impl Overlay {
                      self.bar.push((*i, s));
                  }
                  None => {
 -                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
 +                    let s = Surface::new(&cx, &self.bar_style, size, &what, *r, edge)?;
++                    s.glass.density(density, Duration::ZERO)?;
                      let c = Carrier::new(&self.gfx, &s.glass)?;
                      self.bars.Children()?.InsertAtTop(&c.visual)?;
                      if first || !self.side.shows(*i) {
+@@ -402,7 +521,7 @@ impl Overlay {
+         if first {
+             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
+         }
+-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+ 
+         // What floats: at most one popover, one sheet, one menu, one tooltip.
+         let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
+@@ -449,6 +568,7 @@ impl Overlay {
+                 (None, None) => {}
+             }
+         }
++        self.tell(st, motion, dirty)?;
+         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
+         if self.cargo.is_none() {
+             self.pictures(motion);
+@@ -457,6 +577,35 @@ impl Overlay {
+         Ok(())
+     }
+ 
++    /// The island of a notification, at the edge across from the bar. It falls in as a drop, opens, and closes again.
++    fn tell(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
++        let motion = lively(st, motion);
++        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        let bottom = st.cfg.bar.edge == Edge::Bottom;
++        if st.notice().is_none_or(|t| t.monitor != self.m.id) {
++            if let Some(s) = self.notice.take() {
++                s.glass.pop_out(motion.popover())?;
++                self.leaving.push((s, None));
++            }
++            return Ok(());
++        }
++        let r = layout::notice(st, self.ctx, views::size(st, &self.gfx.shared, self.ctx, &What::Notice));
++        match &mut self.notice {
++            Some(s) => {
++                let spring = if r.w < s.rect.w { motion.retreat() } else { motion.panel() };
++                s.update(&cx, &What::Notice, r, dirty, spring)
++            }
++            None => {
++                let size = (self.m.w as f32, self.m.h as f32);
++                let s = Surface::new(&cx, &self.note_style, size, &What::Notice, r, if bottom { (0.5, 0.0) } else { (0.5, 1.0) })?;
++                self.panels.Children()?.InsertAtTop(&s.glass.root)?;
++                s.glass.pop_in((r.cx() * self.scale, if bottom { 0.0 } else { self.m.h as f32 }), motion.popover())?;
++                self.notice = Some(s);
++                Ok(())
++            }
++        }
++    }
++
+     /// The picture of a carried window, if any of it is on this screen.
+     fn card(&self, c: &Cargo) -> Option<Rect> {
+         let (x, y) = self.point(c.at.0 - self.m.x, c.at.1 - self.m.y);
+@@ -473,7 +622,7 @@ impl Overlay {
+         if cargo.is_none() && self.cargo.is_none() && self.target.is_none() {
+             return Ok(());
+         }
+-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+         let size = (self.m.w as f32, self.m.h as f32);
+         let card = cargo.and_then(|c| Some((What::Carried(c.win), self.card(c)?)));
+         match (self.cargo.as_mut(), &card) {
+@@ -602,7 +751,7 @@ impl Overlay {
+             let r = px(r, k);
+             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
+         }
+-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
++        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, &self.notice].into_iter().flatten()) {
+             let r = px(s.rect, k);
+             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
+         }
+@@ -637,7 +786,7 @@ impl Overlay {
+                 out.push(Slot::Bar(*i));
+             }
+         }
+-        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu)] {
++        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu), (Slot::Notice, &mut self.notice)] {
+             if let Some(s) = s {
+                 if std::mem::take(&mut s.swapped) {
+                     out.push(slot);
+@@ -654,23 +803,25 @@ impl Overlay {
+             Slot::Menu => self.menu.as_ref(),
+             Slot::Sheet => self.sheet.as_ref(),
+             Slot::Pop => self.pop.as_ref(),
++            Slot::Notice => self.notice.as_ref(),
+             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
+         }
+     }
+     /// Do something to a surface that may paint.
+     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {
+-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        let cx = Cx { gfx: &self.gfx, st, pal: if matches!(s, Slot::Bar(_)) { self.bar_pal } else { st.pal }, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+         let surface = match s {
+             Slot::Menu => self.menu.as_mut(),
+             Slot::Sheet => self.sheet.as_mut(),
+             Slot::Pop => self.pop.as_mut(),
++            Slot::Notice => self.notice.as_mut(),
+             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
+         }?;
+         Some(f(&cx, surface))
+     }
+     /// What is at a point, from the top layer down.
+     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
+-        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
++        let mut slots = vec![Slot::Menu, Slot::Notice, Slot::Sheet, Slot::Pop];
+         // An open panel covers its neighbours.
+         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
+         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
+@@ -720,7 +871,7 @@ impl Overlay {
+     /// Send islands over the edge (`false`) or bring them back (`true`), in a wave that starts at
+     /// `from`, a place along the bar, or ends there. Returns how long the last one is on its way.
+     fn carry(&self, st: &State, motion: Motion, from: Option<f32>, which: impl Fn(Island) -> Option<bool>) -> Duration {
+-        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
++        let cx = Cx { gfx: &self.gfx, st, pal: st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+         let x = from.unwrap_or(self.ctx.w / 2.0);
+         let dy = if st.cfg.bar.edge == Edge::Bottom { 76.0 } else { -76.0 } * self.scale;
+         // The pill alone comes out from below itself.
+@@ -882,7 +1033,7 @@ impl Overlay {
+                 next = Some(next.map_or(t, |n| n.min(t)));
+             }
+         };
+-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
++        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo, &mut self.notice].into_iter().flatten()) {
+             soon(s.tick(now));
+         }
+         self.leaving.retain_mut(|(s, c)| {
+diff --git a/crates/shell/src/render.rs b/crates/shell/src/render.rs
+index 9e1c238..bd371af 100644
+--- a/crates/shell/src/render.rs
++++ b/crates/shell/src/render.rs
+@@ -89,6 +89,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
+     Some(vec![match name {
+         "bar" => return Some(vec![]),
+         "home" => What::Home,
++        "calendar" => What::Calendar,
+         "month" => {
+             st.month = true;
+             st.tab = Tab::Todo;
+@@ -204,6 +205,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
+         "sound" => What::Quick(Quick::Sound),
+         "power" => What::Quick(Quick::Power),
+         "weather" => What::Weather,
++        "notice" | "notice-drop" => {
++            let from = Instant::now() - if name == "notice" { DROP_IN } else { Duration::ZERO };
++            st.cfg.alerts.island = true;
++            st.toast = st.notes.first().map(|n| Toast { note: n.clone(), from, until: from + Duration::from_secs(60), monitor: 0, to: To::Sender });
++            What::Notice
++        }
+         "menu" => What::Menu(Menu::App("Notes".into())),
+         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+         "menu-language" => What::Menu(Menu::Language),
+@@ -221,7 +228,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
+                 }
+                 let soon = Instant::now() + Duration::from_secs(60);
+                 match mode {
+-                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
++                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), from: Instant::now() - DROP_IN, until: soon, monitor: 0, to: To::Sender }),
+                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
+                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
+                     "code" => {}
+@@ -630,6 +637,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
+         at: utc - ago,
+         face: None,
+         link: None,
++        stays: false,
+     };
+     st.notes = vec![
+         note(1, "Mail", "MSEdge", "Olek Kowal", "Are we still on for tomorrow? I can bring the prints.", 240),
 diff --git a/crates/shell/src/state.rs b/crates/shell/src/state.rs
-index 4514b94..c3ad632 100644
+index 4514b94..06f3ea5 100644
 --- a/crates/shell/src/state.rs
 +++ b/crates/shell/src/state.rs
-@@ -227,6 +227,7 @@ pub enum Act {
+@@ -23,8 +23,12 @@ use std::time::{Duration, Instant};
+ /// Something that can be shown in a piece of glass.
+ #[derive(Clone, Debug, PartialEq)]
+ pub enum What {
++    /// The island a notification has to itself.
++    Notice,
+     Island(Island),
+     Home,
++    /// A month, and what is planned on its days.
++    Calendar,
+     Start,
+     Code,
+     /// What was copied, to choose from.
+@@ -227,6 +231,7 @@ pub enum Act {
      Autostart(bool),
      Claude(Claude),
      /// Ask for a new version now.
@@ -1530,6 +2771,281 @@ index 4514b94..c3ad632 100644
      LookForUpdate,
      Update,
      ColorPicker,
+@@ -270,7 +275,10 @@ impl Timer {
+ #[derive(Clone, Debug)]
+ pub struct Toast {
+     pub note: os::notify::Note,
++    pub from: Instant,
+     pub until: Instant,
++    /// The screen it is shown on, when it has an island of its own.
++    pub monitor: isize,
+     /// Where a click leads.
+     pub to: To,
+ }
+@@ -283,6 +291,15 @@ pub enum To {
+     Update,
+ }
+ 
++/// How long its island is a mere drop, when it comes and before it goes.
++pub const DROP_IN: Duration = Duration::from_millis(260);
++pub const DROP_OUT: Duration = Duration::from_millis(340);
++impl Toast {
++    pub fn drop(&self, now: Instant) -> bool {
++        now < self.from + DROP_IN || now + DROP_OUT >= self.until
++    }
++}
++
+ /// What is known about new versions.
+ #[derive(Clone, Debug, Default)]
+ pub struct Update {
+@@ -349,6 +366,8 @@ pub struct State {
+     pub cfg: Config,
+     pub look: os::util::SystemLook,
+     pub pal: Palette,
++    /// The accent as it was chosen, before a palette adapts it.
++    pub mark: Color,
+     /// Taken from the wallpaper.
+     pub accent: Color,
+     /// Local time in seconds.
+@@ -442,6 +461,7 @@ impl State {
+         let now = os::util::local_now();
+         State {
+             pal: Palette::new(true, accent, cfg.look.tint),
++            mark: accent,
+             cfg,
+             look,
+             accent,
+@@ -593,7 +613,7 @@ impl State {
+     }
+     pub fn pill(&self) -> Pill {
+         let now = Instant::now();
+-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
++        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && !self.cfg.alerts.island);
+         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
+         if self.volume_until.is_some_and(|t| t > now) {
+             Pill::Volume
+@@ -618,6 +638,14 @@ impl State {
+             Pill::Idle
+         }
+     }
++    /// What the island at the other edge says.
++    pub fn notice(&self) -> Option<&Toast> {
++        self.toast.as_ref().filter(|t| self.cfg.alerts.island && t.until > Instant::now())
++    }
++    /// Whether that island is still, or again, no more than a drop.
++    pub fn notice_drop(&self) -> bool {
++        (self.look.animations || self.cfg.look.lively) && self.notice().is_some_and(|t| t.drop(Instant::now()))
++    }
+     /// T3 Code, if it is installed.
+     pub fn t3(&self) -> Option<&os::apps::App> {
+         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
+@@ -688,6 +716,23 @@ mod tests {
+         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+     }
+     #[test]
++    fn a_notification_has_one_place() {
++        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
++        let note = os::notify::Note { id: 1, app: "Mail".into(), aumid: String::new(), title: "Hi".into(), body: String::new(), at: 0, face: None, link: None, stays: false };
++        let now = Instant::now();
++        st.toast = Some(Toast { note, from: now, until: now + Duration::from_secs(5), monitor: 7, to: To::Sender });
++        assert!(st.pill() == Pill::Toast && st.notice().is_none());
++        st.cfg.alerts.island = true;
++        assert!(st.pill() != Pill::Toast && st.notice().is_some_and(|t| t.monitor == 7) && st.notice_drop());
++        let t = st.toast.as_ref().unwrap();
++        assert!(!t.drop(now + DROP_IN) && !t.drop(now + Duration::from_secs(4)) && t.drop(t.until - DROP_OUT));
++        // Without animations it is there at once.
++        st.look.animations = false;
++        assert!(!st.notice_drop());
++        st.cfg.look.lively = true;
++        assert!(st.notice_drop());
++    }
++    #[test]
+     fn a_holiday_lasts_all_day() {
+         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+         let d = Date::new(2026, 12, 24);
+diff --git a/crates/shell/src/surface.rs b/crates/shell/src/surface.rs
+index 0195fc0..1919e7b 100644
+--- a/crates/shell/src/surface.rs
++++ b/crates/shell/src/surface.rs
+@@ -7,7 +7,7 @@ use smooth_compose::glass::{fade, go, scale, zoom};
+ use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+ use smooth_compose::play;
+ use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+-use smooth_core::color::Color;
++use smooth_core::color::{Color, Palette};
+ use smooth_core::config::Edge;
+ use smooth_core::{rect, Rect};
+ use smooth_motion::{Motion, Spring};
+@@ -22,6 +22,8 @@ use windows_numerics::{Vector2, Vector3};
+ pub struct Cx<'a> {
+     pub gfx: &'a Rc<Gfx>,
+     pub st: &'a State,
++    /// Of this surface; the bar may have its own.
++    pub pal: Palette,
+     pub motion: Motion,
+     pub ctx: Ctx,
+     pub scale: f32,
+@@ -82,10 +84,10 @@ impl Body {
+         clip.SetClip(&c.CreateInsetClip()?)?;
+         let scroller = c.CreateContainerVisual()?;
+         clip.Children()?.InsertAtTop(&scroller)?;
+-        let hover = Frame::new(cx.gfx, (a.w, total * k), 0.0, cx.st.pal.glow)?;
++        let hover = Frame::new(cx.gfx, (a.w, total * k), 0.0, cx.pal.glow)?;
+         scroller.Children()?.InsertAtTop(&hover.visual)?;
+         let thumb = c.CreateSpriteVisual()?;
+-        thumb.SetBrush(&c.CreateColorBrushWithColor(smooth_compose::glass::ui_color(cx.st.pal.faint))?)?;
++        thumb.SetBrush(&c.CreateColorBrushWithColor(smooth_compose::glass::ui_color(cx.pal.faint))?)?;
+         thumb.SetOpacity(0.0)?;
+         clip.Children()?.InsertAtTop(&thumb)?;
+         host.Children()?.InsertAtTop(&clip)?;
+@@ -119,6 +121,7 @@ impl Body {
+             l.paint(self.area.w, h, k, |p| {
+                 p.inner(rect(0.0, -y, self.area.w, self.total), |p| {
+                     let mut ui = Ui::new(p, cx.st, cx.ctx);
++                ui.c = cx.pal;
+                     views::body(&mut ui, w);
+                     *out = ui.out;
+                 })
+@@ -135,7 +138,7 @@ impl Body {
+         match self.out.ring {
+             Some((r, q)) => {
+                 if self.ring.is_none() {
+-                    let f = Frame::new(cx.gfx, (self.area.w * k, self.total * k), (2.0 * k).round(), cx.st.pal.accent)?;
++                    let f = Frame::new(cx.gfx, (self.area.w * k, self.total * k), (2.0 * k).round(), cx.pal.accent)?;
+                     kids.InsertAtTop(&f.visual)?;
+                     self.ring = Some(f);
+                 }
+@@ -150,7 +153,7 @@ impl Body {
+         match (self.out.caret, &self.caret) {
+             (Some(r), Some(c)) => c.place(px(r, k))?,
+             (Some(r), None) => {
+-                let c = Caret::new(cx.gfx, cx.st.pal.accent)?;
++                let c = Caret::new(cx.gfx, cx.pal.accent)?;
+                 kids.InsertAtTop(&c.visual)?;
+                 c.place(px(r, k))?;
+                 self.caret = Some(c);
+@@ -317,6 +320,7 @@ impl Page {
+         let mut out = Out::default();
+         self.chrome.paint(at.w, at.h, k, |p| {
+             let mut ui = Ui::new(p, cx.st, cx.ctx);
++                ui.c = cx.pal;
+             views::draw(&mut ui, w);
+             out = ui.out;
+         })?;
+@@ -364,7 +368,7 @@ impl Page {
+     }
+ 
+     fn parts(&mut self, cx: &Cx) -> Result<()> {
+-        let (k, pal, kids) = (cx.scale, &cx.st.pal, self.root.Children()?);
++        let (k, pal, kids) = (cx.scale, &cx.pal, self.root.Children()?);
+         let area = (self.size.w, self.size.h);
+         match self.out.ring {
+             Some((r, q)) => {
+@@ -483,7 +487,7 @@ impl Page {
+                         let more = if s.magnify { 2.0 } else { 1.0 };
+                         l.paint(s.r.w, s.r.h, k * more, |p| {
+                             let a = p.area();
+-                            draw_sprite(p, &cx.st.pal, &s.draw, a)
++                            draw_sprite(p, &cx.pal, &s.draw, a)
+                         })?;
+                         l.stretch()?;
+                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
+@@ -596,7 +600,7 @@ impl Page {
+         }
+         let time = cx.motion.bloom();
+         let Some(((x, y), (r, q))) = at.zip(self.spot(p).and_then(|s| Some((s.r, s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
+-        let c = cx.st.pal.glow;
++        let c = cx.pal.glow;
+         let light = c.alpha((c.a * 3.2).min(0.5));
+         // Above what is painted, below what moves.
+         let (host, above, x, y): (_, Visual, _, _) = match (p, &self.body) {
+@@ -681,7 +685,7 @@ impl Page {
+         match glow {
+             Some((Place::Chrome(_), r, q)) => {
+                 if self.hover.is_none() {
+-                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.st.pal.glow)?;
++                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.pal.glow)?;
+                     self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
+                     self.hover = Some(f);
+                 }
+@@ -718,7 +722,7 @@ impl Page {
+         }
+         let Some((p, r, q)) = p.and_then(|p| self.spot(p).map(|s| (p, s.r, s.glow.unwrap_or(10.0)))) else { return Ok(()) };
+         let k = cx.scale;
+-        let make = |w: f32, h: f32| Frame::new(cx.gfx, (w, h), (2.0 * k).round(), cx.st.pal.text);
++        let make = |w: f32, h: f32| Frame::new(cx.gfx, (w, h), (2.0 * k).round(), cx.pal.text);
+         match p {
+             Place::Chrome(_) => {
+                 if self.focus.is_none() {
+@@ -796,7 +800,7 @@ impl Surface {
+         if matches!(what, What::Menu(_)) {
+             glass.over()?;
+         }
+-        glass.style(style, &cx.st.pal)?;
++        glass.style(style, &cx.pal)?;
+         glass.set_anchor(anchor.0, anchor.1)?;
+         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+         s.glass.move_to(s.shape(cx, r), None)?;
+@@ -827,7 +831,7 @@ impl Surface {
+             let mut next = Page::new(cx, &self.glass)?;
+             // The selection frame crosses over from the old page.
+             if let Some(at) = ring {
+-                let f = Frame::new(cx.gfx, (px(r, cx.scale).w, px(r, cx.scale).h), (2.0 * cx.scale).round(), cx.st.pal.accent)?;
++                let f = Frame::new(cx.gfx, (px(r, cx.scale).w, px(r, cx.scale).h), (2.0 * cx.scale).round(), cx.pal.accent)?;
+                 f.go(at, 12.0 * cx.scale, None, Duration::ZERO)?;
+                 next.root.Children()?.InsertAtTop(&f.visual)?;
+                 next.size = px(r, cx.scale);
+@@ -857,7 +861,7 @@ impl Surface {
+     }
+     /// Colours or sizes changed: start over, without a transition.
+     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
+-        self.glass.style(style, &cx.st.pal)?;
++        self.glass.style(style, &cx.pal)?;
+         for (p, _) in self.old.drain(..) {
+             p.remove(&self.glass);
+         }
+diff --git a/crates/shell/src/uia.rs b/crates/shell/src/uia.rs
+index 3afe5ad..861a065 100644
+--- a/crates/shell/src/uia.rs
++++ b/crates/shell/src/uia.rs
+@@ -80,7 +80,8 @@ fn surface_no(s: Slot) -> usize {
+         Slot::Menu => 1,
+         Slot::Sheet => 2,
+         Slot::Pop => 3,
+-        Slot::Bar(i) => 4 + Island::ALL.iter().position(|x| *x == i).unwrap_or(0),
++        Slot::Notice => 4,
++        Slot::Bar(i) => 5 + Island::ALL.iter().position(|x| *x == i).unwrap_or(0),
+     }
+ }
+ fn encode(s: Slot, p: Place) -> usize {
+@@ -95,7 +96,8 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
+         1 => Slot::Menu,
+         2 => Slot::Sheet,
+         3 => Slot::Pop,
+-        n => Slot::Bar(*Island::ALL.get(n.checked_sub(4)?)?),
++        4 => Slot::Notice,
++        n => Slot::Bar(*Island::ALL.get(n.checked_sub(5)?)?),
+     };
+     let n = id & 0x3ffff;
+     Some((slot, if id >> 19 & 1 == 1 { Place::Body(n) } else { Place::Chrome(n) }))
+@@ -105,7 +107,7 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
+ pub fn publish(a: &App) {
+     let all = a.screens.iter().map(|s| {
+         let mut out = Snap { origin: (s.m.x, s.m.y), ..Default::default() };
+-        let slots = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().chain(s.bar.iter().map(|b| Slot::Bar(b.0)));
++        let slots = [Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Notice].into_iter().chain(s.bar.iter().map(|b| Slot::Bar(b.0)));
+         for slot in slots {
+             let Some(f) = s.surface(slot).filter(|_| !matches!(slot, Slot::Bar(i) if !s.side.shows(i))) else { continue };
+             let group = surface_no(slot) << 20 | GROUP;
+@@ -460,7 +462,7 @@ mod tests {
+     use super::*;
+     #[test]
+     fn numbers_lead_back_to_places() {
+-        let slots = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().chain(Island::ALL.iter().map(|i| Slot::Bar(*i)));
++        let slots = [Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Notice].into_iter().chain(Island::ALL.iter().map(|i| Slot::Bar(*i)));
+         for s in slots {
+             for p in [Place::Chrome(0), Place::Chrome(7), Place::Body(0), Place::Body(900)] {
+                 assert_eq!(decode(encode(s, p)), Some((s, p)));
 diff --git a/crates/shell/src/update.rs b/crates/shell/src/update.rs
 index c49b11a..7af73fc 100644
 --- a/crates/shell/src/update.rs
@@ -1552,6 +3068,339 @@ index c49b11a..7af73fc 100644
      let mut c = Command::new(&old);
      c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
      c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
+diff --git a/crates/shell/src/views/bar.rs b/crates/shell/src/views/bar.rs
+index 0e6b1a1..d5f8e84 100644
+--- a/crates/shell/src/views/bar.rs
++++ b/crates/shell/src/views/bar.rs
+@@ -10,6 +10,7 @@ use smooth_core::date::{countdown, minutes, Date};
+ use smooth_core::feeds::Sky;
+ use smooth_core::i18n::{plural, span, tr, weekday_short};
+ use smooth_core::{rect, Rect};
++use smooth_platform::media::Cmd;
+ 
+ pub const H: f32 = 40.0;
+ pub const PILL_H: f32 = 46.0;
+@@ -113,14 +114,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
+         Island::Pill => Some(match st.pill() {
+             Pill::Toast => {
+                 let t = st.toast.as_ref()?;
+-                (
+-                    format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
+-                    match &t.to {
+-                        To::Sender => Act::NoteOpen(t.note.id),
+-                        To::Thread(id) => Act::Agent(id.clone()),
+-                        To::Update => Act::Open(What::Update),
+-                    },
+-                )
++                said(t)
+             }
+             Pill::Agents => match st.busy_agents()[..] {
+                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
+@@ -190,6 +184,7 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
+     });
+ }
+ 
++const CLOUD: char = '\u{E753}';
+ pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
+     match s {
+         Sky::Clear if day => "☀️",
+@@ -285,7 +280,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
+             };
+             if let Some(w) = &st.weather {
+                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
++                    let sky = sky_glyph(w.sky, w.day);
++                    f.add(f.sh.measure(sky, 14.0, 400, None).0.ceil() + 1.0, |ui, r| {
++                        // The coloured one is white and gets lost on a white page.
++                        if !ui.c.dark && matches!(sky, "☁️" | "🌫️") {
++                            ui.p.icon(CLOUD, r, 15.0, ui.c.dim);
++                        } else {
++                            ui.text(sky, r, 14.0, 400, ui.c.text);
++                        }
++                    });
+                     f.gap(5.0);
+                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                 });
+@@ -311,7 +314,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
+                 }
+             });
+             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
++            let (name, opens) = if st.cfg.home.calendar_apart { (tr("Calendar"), What::Calendar) } else { (tr("Home"), What::Home) };
++            chunk(f, name, now, Act::Toggle(opens), &mut |f| {
+                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                 f.gap(7.0);
+                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+@@ -599,9 +603,8 @@ fn pill(f: &mut Flow, st: &State) {
+                 }
+             });
+             f.gap(10.0);
+-            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
+-            let shown = w.clamp(60.0, 210.0);
+-            f.add(shown, |ui, r| {
++            // Always as wide, so that the buttons stay under the pointer from one song to the next.
++            f.add(SONG_W, |ui, r| {
+                 let full = ui.p.measure(&t.title, 13.0, 600);
+                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                 let style = Ui::style(13.0, 600, c.text, Align::Left);
+@@ -614,9 +617,21 @@ fn pill(f: &mut Flow, st: &State) {
+                     ui.text(&t.artist, a, 11.5, 400, c.dim);
+                 }
+             });
+-            f.gap(14.0);
+-            f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+-            f.gap(16.0);
++            f.gap(8.0);
++            let play = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
++            let keys = [(g::PREV, tr("Previous"), Cmd::Prev, t.can_prev), (play.0, play.1, Cmd::Toggle, true), (g::NEXT, tr("Next"), Cmd::Next, t.can_next)];
++            for (glyph, label, cmd, can) in keys {
++                f.add(28.0, |ui, r| {
++                    let r = r.center(28.0, 28.0);
++                    if can {
++                        ui.p.icon(glyph, r, 13.0, c.text);
++                        ui.spot(r, label, 14.0, Act::Media(cmd));
++                    } else {
++                        ui.p.icon(glyph, r, 13.0, c.faint);
++                    }
++                });
++            }
++            f.gap(9.0);
+         }
+         Pill::Timer => {
+             let Some(t) = &st.timer else { return };
+@@ -650,26 +665,8 @@ fn pill(f: &mut Flow, st: &State) {
+             f.gap(8.0);
+         }
+         Pill::Toast => {
+-            let Some(Toast { note: n, .. }) = &st.toast else { return };
+-            f.gap(16.0);
+-            f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+-                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
+-                Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
+-                None => ui.p.icon(g::BELL, r, 20.0, c.dim),
+-            });
+-            f.gap(13.0);
+-            let body = n.body.replace('\n', " · ");
+-            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+-            f.add(w, |ui, r| {
+-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
+-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+-            });
+-            f.gap(8.0);
+-            f.add(30.0, |ui, r| {
+-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+-            });
+-            f.gap(12.0);
++            let Some(t) = &st.toast else { return };
++            message(f, t);
+         }
+         Pill::Shot => {
+             let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
+@@ -709,7 +706,9 @@ fn pill(f: &mut Flow, st: &State) {
+             f.gap(16.0);
+             f.icon(volume_glyph(st), 16.0, c.text);
+             f.gap(12.0);
+-            f.add(130.0, |ui, r| {
++            // As wide as the player it may stand in for, so that nothing else moves.
++            let rest = 72.0 + f.sh.measure("100%", 13.0, 600, None).0.ceil();
++            f.add(PLAYER_W - rest, |ui, r| {
+                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
+                 ui.p.fill(b, 3.0, c.track);
+                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(if v > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);
+@@ -732,6 +731,74 @@ fn pill(f: &mut Flow, st: &State) {
+     }
+ }
+ 
++/// The words about a song, and all of the player around them.
++const SONG_W: f32 = 118.0;
++const PLAYER_W: f32 = SONG_W + 149.0;
++
++/// What a notification says in words, and where a click on it leads.
++fn said(t: &Toast) -> (String, Act) {
++    (
++        format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
++        match &t.to {
++            To::Sender => Act::NoteOpen(t.note.id),
++            To::Thread(id) => Act::Agent(id.clone()),
++            To::Update => Act::Open(What::Update),
++        },
++    )
++}
++/// A notification in one line of glass: who, what, and a way to be rid of it.
++fn message(f: &mut Flow, t: &Toast) {
++    let (n, c) = (&t.note, f.c);
++    f.gap(16.0);
++    f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
++        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
++        Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
++        None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
++        None => ui.p.icon(g::BELL, r, 20.0, c.dim),
++    });
++    f.gap(13.0);
++    let body = n.body.replace('\n', " · ");
++    let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
++    f.add(w, |ui, r| {
++        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
++        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
++    });
++    f.gap(8.0);
++    f.add(30.0, |ui, r| {
++        ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
++    });
++    f.gap(12.0);
++}
++
++const NOTICE_H: f32 = 62.0;
++const DROP: (f32, f32) = (104.0, 28.0);
++/// The island of a notification: a drop first, then all of it, and a drop again.
++pub fn notice_size(st: &State, sh: &Shared) -> (f32, f32) {
++    let Some(t) = st.notice().filter(|_| !st.notice_drop()) else { return DROP };
++    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: NOTICE_H };
++    message(&mut f, t);
++    (f.x.ceil(), NOTICE_H)
++}
++pub fn notice(ui: &mut Ui) {
++    let (st, c, a) = (ui.st, ui.c, ui.p.area());
++    let Some(t) = st.notice() else { return };
++    let (label, act) = said(t);
++    ui.spot(a, &label, a.h / 2.0, act);
++    if st.notice_drop() {
++        let mut r = a.inset(9.0, 0.0);
++        let face = r.cut_left(16.0).center(16.0, 16.0);
++        if t.note.aumid.is_empty() {
++            ui.p.icon(g::BELL, face, 13.0, c.dim);
++        } else {
++            ui.sender(&t.note, face);
++        }
++        ui.p.circle(a.right() - 15.0, a.cy(), 3.5, c.accent);
++        return;
++    }
++    let sh = ui.p.shared();
++    message(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h: a.h }, t);
++}
++
+ /// `482913` → `482 913`.
+ pub fn spaced(d: &str) -> String {
+     let n = d.chars().count();
+diff --git a/crates/shell/src/views/home.rs b/crates/shell/src/views/home.rs
+index a5a2f0a..b5d9760 100644
+--- a/crates/shell/src/views/home.rs
++++ b/crates/shell/src/views/home.rs
+@@ -21,7 +21,11 @@ fn tab(st: &State) -> Option<Tab> {
+     let t = tabs(st);
+     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
+ }
+-fn weeks(st: &State) -> usize {
++fn weeks(st: &State, whole: bool) -> usize {
++    if whole {
++        // Always as high, so that the arrows stay under the pointer.
++        return 6;
++    }
+     if !st.month {
+         return 1;
+     }
+@@ -50,8 +54,8 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+     if tab(st).is_some() {
+         y += 36.0 + 10.0 + LIST + 10.0;
+     }
+-    if h.calendar {
+-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
++    if h.calendar && !h.calendar_apart {
++        y += 34.0 + 22.0 + weeks(st, false) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+     }
+     (W, y.min(ctx.h - 24.0))
+ }
+@@ -123,11 +127,34 @@ pub fn draw(ui: &mut Ui) {
+             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+         }
+     }
+-    if h.calendar {
+-        calendar(ui, a);
++    if h.calendar && !h.calendar_apart {
++        calendar(ui, a, false);
+     }
+ }
+ 
++const DAY: f32 = 44.0;
++pub fn month_size(st: &State, ctx: Ctx) -> (f32, f32) {
++    let y = PAD + 50.0 + 14.0 + 34.0 + 6.0 + 22.0 + 6.0 * DAY + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD;
++    (W - 36.0, y.min(ctx.h - 24.0))
++}
++/// The panel of the clock: a month in full, and the chosen day.
++pub fn month(ui: &mut Ui) {
++    let (st, c) = (ui.st, ui.c);
++    let mut a = ui.p.area().inset(PAD, PAD);
++    let mut head = a.cut_top(50.0);
++    a.cut_top(14.0);
++    let time = st.clock(minutes(st.now));
++    let w = ui.p.measure(&time, 34.0, 600) + 6.0;
++    ui.right(&time, head.cut_right(w), 34.0, 600, c.text);
++    head.cut_right(10.0);
++    // "Thursday, 31 December": the day of the week stands out.
++    let long = capital(&long_date(st.today()));
++    let (day, rest) = long.split_once(", ").unwrap_or((&long, ""));
++    ui.text(day, rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
++    ui.text(&capital(rest), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
++    calendar(ui, a, true);
++}
++
+ fn player_target(st: &State, source: &str) -> Option<Act> {
+     if source.is_empty() {
+         return None;
+@@ -351,12 +378,13 @@ pub fn body(ui: &mut Ui) {
+     }
+ }
+ 
+-fn calendar(ui: &mut Ui, mut a: Rect) {
++fn calendar(ui: &mut Ui, mut a: Rect, whole: bool) {
+     let (st, c) = (ui.st, ui.c);
++    let by_month = whole || st.month;
+     let monday = st.cfg.general.week_starts_monday;
+     let today = st.today();
+     let mut head = a.cut_top(34.0);
+-    let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
++    let step = |n: i64| Act::Day(if by_month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
+     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
+     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
+     if st.day != today {
+@@ -365,17 +393,22 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
+     let title = smooth_core::i18n::month_year(st.day);
+     let w = ui.p.measure(&title, 14.0, 600) + 34.0;
+     let mut t = head.cut_left(w);
+-    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+-    ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
++    if !whole {
++        ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
++        ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
++    }
+     ui.text(&title, t, 14.0, 600, c.text);
++    if whole {
++        a.cut_top(6.0);
++    }
+ 
+-    let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
++    let first = if by_month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
+     let names = a.cut_top(22.0).columns(7, 4.0);
+     for (i, r) in names.into_iter().enumerate() {
+         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
+     }
+-    for week in 0..weeks(st) {
+-        for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
++    for week in 0..weeks(st, whole) {
++        for (i, r) in a.cut_top(if whole { DAY } else { 40.0 }).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
+             let d = first.add((week * 7 + i) as i64);
+             let on = d == st.day;
+             let q = r.center(36.0, 36.0);
+@@ -386,7 +419,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
+             }
+             let col = if on {
+                 c.on_accent
+-            } else if st.month && d.m != st.day.m {
++            } else if by_month && d.m != st.day.m {
+                 c.faint
+             } else {
+                 c.text
 diff --git a/crates/shell/src/views/menu.rs b/crates/shell/src/views/menu.rs
 index e011462..8043589 100644
 --- a/crates/shell/src/views/menu.rs
@@ -1565,6 +3414,90 @@ index e011462..8043589 100644
              }
              v.extend([
                  i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+diff --git a/crates/shell/src/views/mod.rs b/crates/shell/src/views/mod.rs
+index d71bb3c..d3b7719 100644
+--- a/crates/shell/src/views/mod.rs
++++ b/crates/shell/src/views/mod.rs
+@@ -50,6 +50,8 @@ pub fn title(st: &State, w: &What) -> String {
+     use smooth_core::i18n::tr;
+     match w {
+         What::Home => tr("Home").into(),
++        What::Calendar => tr("Calendar").into(),
++        What::Notice => tr("Notifications").into(),
+         What::Start => tr("Start").into(),
+         What::Code => tr("Login code").into(),
+         What::Clips => tr("Clipboard").into(),
+@@ -85,6 +87,8 @@ pub fn topics(w: &What) -> u32 {
+         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
+         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
+         What::Widget(_) => VIEW,
++        What::Notice => NOTES | PILL | ICONS,
++        What::Calendar => AGENDA | CLOCK | EDIT | VIEW,
+         What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
+         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
+         What::Code => PILL | VIEW,
+@@ -143,6 +147,8 @@ pub fn key(st: &State, w: &What) -> Key {
+             String::new(),
+         ),
+         What::Island(i) => (format!("{i:?}"), String::new()),
++        What::Notice => (st.notice().filter(|_| !st.notice_drop()).map_or("n".into(), |t| format!("n{}{}", t.note.id, t.note.title)), String::new()),
++        What::Calendar => ("calendar".into(), String::new()),
+         What::Home => ("home".into(), format!("{:?}", st.tab)),
+         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
+         // The results are chrome, not a list, and the panel changes size: a page change.
+@@ -158,7 +164,9 @@ pub fn key(st: &State, w: &What) -> Key {
+ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
+     match w {
+         What::Island(i) => bar::size(st, sh, ctx, *i),
++        What::Notice => bar::notice_size(st, sh),
+         What::Home => home::size(st, ctx),
++        What::Calendar => home::month_size(st, ctx),
+         What::Start => start::size(st, ctx),
+         What::Code => bar::CODE_SIZE,
+         What::Clips => clips::size(ctx),
+@@ -188,10 +196,11 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
+ pub fn radius(w: &What, h: f32) -> f32 {
+     match w {
+         What::Island(_) => (h / 2.0).min(24.0),
++        What::Notice => (h / 2.0).min(26.0),
+         What::Menu(_) => 18.0,
+         What::Carried(_) => 15.0,
+         What::Tip(_) => 11.0,
+-        What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
++        What::Widget(_) | What::Weather | What::Windows(_) | What::Calendar => 24.0,
+         _ => 28.0,
+     }
+ }
+@@ -199,7 +208,9 @@ pub fn radius(w: &What, h: f32) -> f32 {
+ pub fn draw(ui: &mut Ui, w: &What) {
+     match w {
+         What::Island(i) => bar::draw(ui, *i),
++        What::Notice => bar::notice(ui),
+         What::Home => home::draw(ui),
++        What::Calendar => home::month(ui),
+         What::Start => start::draw(ui),
+         What::Code => bar::code(ui),
+         What::Clips => clips::draw(ui),
+@@ -240,6 +251,19 @@ pub fn body(ui: &mut Ui, w: &What) {
+ mod tests {
+     use super::*;
+     #[test]
++    fn the_month_moves_from_the_home_panel_to_the_clock() {
++        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
++        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
++        let with = home::size(&st, ctx).1;
++        st.cfg.home.calendar_apart = true;
++        assert!(home::size(&st, ctx).1 < with - 100.0);
++        // The arrows stay where they are, however many weeks a month has.
++        let february = smooth_core::date::Date::new(2027, 2, 1);
++        let high = home::month_size(&st, ctx).1;
++        st.day = february;
++        assert_eq!(home::month_size(&st, ctx).1, high);
++    }
++    #[test]
+     fn only_the_list_changes_under_the_same_chrome() {
+         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+         let mut st = State::new(Default::default(), look);
 diff --git a/crates/shell/src/views/settings.rs b/crates/shell/src/views/settings.rs
 index c857878..a282996 100644
 --- a/crates/shell/src/views/settings.rs

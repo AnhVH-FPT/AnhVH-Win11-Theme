@@ -1,4 +1,4 @@
-// What belongs to the theme beside its dock (..\shell): the bar at the top (bar.cs, bar.js), the place of notifications (toasts.cs), and the desktop panels (desktop).
+// What belongs to the theme beside its dock (..\shell): the bar at the top (bar.cs, bar.js), the layer of the tray (tray.cs), and the desktop panels (desktop).
 // Each in a window of its own on every screen.
 // host.js answers what the page asks; extra.js adds the figures of the machine, since the dock shows the tray icons itself.
 // theme-panel.exe writes the figures and keeps the windows right above the desktop (it knows them by their title).
@@ -143,7 +143,7 @@ static class Program {
     // Some programs minimise or hide every window there is, these too: they belong on the desktop at all times.
     foreach (var p in open) if (IsIconic(p.Handle) || !IsWindowVisible(p.Handle)) ShowWindow(p.Handle, 4);
     Rings.Show();
-    var now = DateTime.UtcNow; Toasts.Look(); TrayPlace.Look(Note); Push();
+    var now = DateTime.UtcNow; TrayPlace.Look(Note); Push();
     if (FindWindow("SmoothShell", null) != IntPtr.Zero) smooth = now; else if ((now - smooth).TotalSeconds > 20) { Application.Exit(); return; } // an update of the dock takes a second or two
     var m = Mode(); if (m != mode) { mode = m; var t = Themes(); foreach (var p in open) Tell(p, "themes", t); }
     var all = Screens(); var key = string.Join("|", all.Select(x => x.Key)); if (key != seen) { seen = key; changed = now; }

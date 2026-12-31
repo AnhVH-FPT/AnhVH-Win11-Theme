@@ -15,7 +15,9 @@ static class Rings {
   [StructLayout(LayoutKind.Sequential)] struct P { public int x, y; }
   [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Blend { public byte op, flags, alpha, format; }
   [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr screen, ref P at, ref P size, IntPtr from, ref P start, int key, ref Blend b, int how);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int which);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
   [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
   [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
   const int Steps = 90; const double Turn = 1100; // ms
@@ -37,8 +39,9 @@ static class Rings {
     if (timer == null) { timer = new Timer { Interval = 15 }; timer.Tick += (o, e) => Step(); }
     timer.Enabled = all.Count > 0; Step(); Show();
   }
-  // Another program may have hidden them.
-  public static void Show() { foreach (var o in all) if (o.Handle != IntPtr.Zero && o.On.Visible) ShowWindow(o.Handle, 8); }
+  // Another program may have hidden them. Each goes right above its panels, without a word to them: brought to the top, it would take them along, over
+  // the windows of all programs.
+  public static void Show() { foreach (var o in all) if (o.Handle != IntPtr.Zero && o.On.Visible && !IsWindowVisible(o.Handle)) SetWindowPos(o.Handle, GetWindow(o.On.Handle, 3), 0, 0, 0, 0, 0x253); }
   static IntPtr[] Draw(int size, double scale, double dx, double dy, Color c) {
     var key = string.Join("|", size, scale.ToString("f3"), dx.ToString("f1"), dy.ToString("f1"), c.ToArgb()); IntPtr[] l; if (drawn.TryGetValue(key, out l)) return l;
     l = new IntPtr[Steps];

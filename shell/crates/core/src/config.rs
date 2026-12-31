@@ -178,10 +178,12 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
-    /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. A colour is
-    /// opaque, so there is nothing to blur behind the bar.
+    /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. What is
+    /// behind a colour is not blurred.
     pub bar_dark: String,
     pub bar_light: String,
+    /// How solid that colour is: 0.3 (clear) – 1.0 (nothing shows through).
+    pub bar_opacity: f32,
     /// Shadows under the bar. Panels and menus always have theirs.
     pub bar_shadow: bool,
 }
@@ -340,6 +342,7 @@ impl Default for Look {
             album_colour: true,
             bar_dark: String::new(),
             bar_light: String::new(),
+            bar_opacity: 1.0,
             bar_shadow: true,
         }
     }
@@ -469,6 +472,7 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.3, 1.0) } else { 1.0 };
         for c in [&mut self.look.bar_dark, &mut self.look.bar_light] {
             if Color::parse(c).is_none() {
                 c.clear();
@@ -522,7 +526,8 @@ mod tests {
         let c = Config::parse("[look]\nbar_dark = \"#1c2143\"\nbar_light = \"blue-ish\"\nbar_shadow = false\n");
         assert_eq!((c.look.bar_dark.as_str(), c.look.bar_light.as_str(), c.look.bar_shadow), ("#1c2143", "", false));
         let c = Config::parse("");
-        assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow);
+        assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow && c.look.bar_opacity == 1.0);
+        assert_eq!(Config::parse("[look]\nbar_opacity = 0.0").look.bar_opacity, 0.3);
     }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {

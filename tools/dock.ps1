@@ -65,7 +65,7 @@ function Build-Widgets {
     if (-not $f) { throw "$d was not found in the folder of Lively Wallpaper, where the widgets take it from. Install Lively first." }
     Copy-Item $f.FullName $p
   }
-  & "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize /codepage:65001 "/out:$p\theme-widgets.exe" /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$p\Microsoft.Web.WebView2.Core.dll" "/r:$p\Microsoft.Web.WebView2.WinForms.dll" "$p\theme-widgets.cs" "$p\bar.cs" "$p\toasts.cs"
+  & "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize /codepage:65001 "/out:$p\theme-widgets.exe" /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$p\Microsoft.Web.WebView2.Core.dll" "/r:$p\Microsoft.Web.WebView2.WinForms.dll" "$p\theme-widgets.cs" "$p\bar.cs" "$p\toasts.cs" "$p\ring.cs"
   if ($LASTEXITCODE) { throw 'the build of theme-widgets.exe failed' }; '  built: widgets\theme-widgets.exe'
 }
 # One value in one section; what is not there yet is added at its top. A list may run over several lines.
@@ -82,7 +82,7 @@ function Set-Dock($file) {
   if ($script:t -notmatch 'app:theme-button:1') { $pins = [regex]::Match($script:t, '(?m)^tray_pins = \[([^\]]*)\]').Groups[1].Value.Trim().TrimEnd(','); Put-Value bar tray_pins "[$(@('"app:theme-button:1"', $pins | Where-Object { $_ }) -join ', ')]" }
   Put-Value alerts in_pill 'false' # notifications come up once, at the top (widgets\toasts.cs)
   Put-Value look accent '"#a78bfa"'; Put-Value look font '"Cascadia Code"'; Put-Value look theme '"auto"'; Put-Value look glass '"live"'; Put-Value look tint '0.75'
-  Put-Value look bar_dark '"#1e2347"'; Put-Value look bar_light '"#f3f5fd"'; Put-Value look bar_shadow 'false'
+  Put-Value look bar_dark '"#1e2347"'; Put-Value look bar_light '"#f3f5fd"'; Put-Value look bar_opacity '0.62'; Put-Value look bar_shadow 'false'
   New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; Put $file $script:t
 }
 

@@ -3,7 +3,7 @@
 // Names of programs are never used as HTML.
 const call = window.__TAURI_INTERNALS__.invoke;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const button = (cls, tip, act) => { const b = el("button", cls); b.title = tip; b.setAttribute("aria-label", tip); b.onclick = act; return b; };
+const button = (cls, tip, act) => { const b = el("button", cls); b.title = tip; b.setAttribute("aria-label", tip); b.tabIndex = -1; /* or the first one gets the focus with the window, and shows its tip */ b.onclick = act; return b; };
 const run = (what) => call("do", { what }).catch((e) => console.error("do:", what, e.message || e));
 const file = async (name) => { const r = await fetch("https://figures.example/" + name + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
 const vi = (v, d) => v.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d });

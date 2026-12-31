@@ -81,6 +81,9 @@ static class Program {
       // The page leaves room for the bar at the top, which is 58 points high.
       case "state_get_settings": return new { byWidget = new Dictionary<string, object> { { "@seelen/fancy-toolbar", new { itemSize = 16, padding = 21, margin = 6 } } } };
       case "bar_place": { var b = p as TopBar; if (b == null) return null; var all = new List<Rectangle>(); foreach (System.Collections.ArrayList r in (System.Collections.ArrayList)a["islands"]) all.Add(Rectangle.FromLTRB(Convert.ToInt32(r[0]), Convert.ToInt32(r[1]), Convert.ToInt32(r[2]), Convert.ToInt32(r[3]))); b.Cut(all, (bool)a["panel"]); return null; }
+      case "rings": {
+        var c = Regex.Matches((string)a["color"], "[0-9]+"); var at = ((System.Collections.ArrayList)a["at"]).Cast<System.Collections.ArrayList>().Select(r => r.Cast<object>().Select(Convert.ToDouble).ToArray());
+        Rings.Set(p, at, c.Count < 3 ? Color.FromArgb(167, 139, 250) : Color.FromArgb(int.Parse(c[0].Value), int.Parse(c[1].Value), int.Parse(c[2].Value))); return null; }
       case "log": Note("page: " + a["text"]); return null;
       case "files": told.Clear(); return null; // a page has just come up
       case "bar_news": return Facts.News(true);
@@ -128,23 +131,18 @@ static class Program {
       c.Navigate("https://pages.example/" + page);
     } catch (Exception x) { Note("open: " + x.Message); }
   }
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
-  // The bar leaves at once for a window that reaches it, and is back soon after that one has gone.
-  static List<Facts.R> wins = new List<Facts.R>(); static int beat;
+  static int beat;
   static void Bars() {
-    var bars = open.OfType<TopBar>().Where(b => b.Islands.Count > 0).ToList(); if (bars.Count == 0) return;
-    // The windows are gone through only when one of them may have changed; once a second in any case.
-    var now = DateTime.UtcNow; bool look = Stirs.Take() || beat % 5 == 0 || bars.Any(b => !b.Out); if (look) wins = Facts.Programs();
-    foreach (var b in bars) {
-      bool hit = wins.Any(w => b.Islands.Any(i => w.l < b.On.All.Left + i.Right && w.r > b.On.All.Left + i.Left && w.t < b.On.All.Top + i.Bottom && w.b > b.On.All.Top + i.Top));
-      if (hit && File.Exists(Path.Combine(Keep, "show"))) hit = false; // for looking at it over other windows
-      if (hit) b.Clear = now; bool shown = !hit && (now - b.Clear).TotalMilliseconds > 300;
-      if (shown != b.Out) { b.Out = shown; ShowWindow(b.Handle, shown ? 8 : 0); if (!shown && b.PanelOpen) Tell(b, "close", null); }
-      if (b.PanelOpen && Control.MouseButtons != MouseButtons.None && !b.Bounds.Contains(Cursor.Position)) Tell(b, "close", null);
-    }
+    var bars = open.OfType<TopBar>().ToList(); foreach (var b in bars) if (b.PanelOpen && b.Away) Tell(b, "close", null);
     var news = beat++ % 3 == 0 ? Facts.News(false) : null; if (news != null) foreach (var b in bars) Tell(b, "news", news);
   }
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   static void Look() {
+    // Some programs minimise or hide every window there is, these too: they belong on the desktop at all times.
+    foreach (var p in open) if (IsIconic(p.Handle) || !IsWindowVisible(p.Handle)) ShowWindow(p.Handle, 4);
+    Rings.Show();
     var now = DateTime.UtcNow; Toasts.Look(); TrayPlace.Look(Note); Push();
     if (FindWindow("SmoothShell", null) != IntPtr.Zero) smooth = now; else if ((now - smooth).TotalSeconds > 20) { Application.Exit(); return; } // an update of the dock takes a second or two
     var m = Mode(); if (m != mode) { mode = m; var t = Themes(); foreach (var p in open) Tell(p, "themes", t); }
@@ -152,7 +150,7 @@ static class Program {
     var old = string.Join("|", open.Where(x => !(x is TopBar)).Select(x => x.On.Key));
     if (all.Count == 0 || (key == old && !again) || (now - changed).TotalSeconds < 2) return;
     again = false; foreach (var p in open.ToArray()) { open.Remove(p); p.Dispose(); }
-    foreach (var x in all) { Open(new Sheet(x, "AnhVH Theme: widgets"), "desktop.html"); Open(new TopBar(x), "bar.html"); }
+    foreach (var x in all) { var s = new Sheet(x, "AnhVH Theme: widgets"); Open(s, "desktop.html"); Open(new TopBar(x, s), "bar.html"); }
   }
   [STAThread] static void Main() {
     bool first; using (new Mutex(true, "anhvh-theme-widgets", out first)) {

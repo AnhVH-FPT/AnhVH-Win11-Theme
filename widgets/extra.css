@@ -1,5 +1,4 @@
 /* The dock has the tray icons. */
 .tray { display: none !important; }
-/* extra.js turns the ring: as an animation it is drawn at the full rate of the screen and costs half a core. */
-.c-mark .turn { animation: none !important; }
-.c-mark:has(.turn) svg { will-change: transform; }
+/* extra.js has the arc of the ring turned outside the page. */
+.c-mark .turn { animation: none !important; } .rings .c-mark .turn { visibility: hidden; }

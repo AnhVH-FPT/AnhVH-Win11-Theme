@@ -56,7 +56,7 @@ Names of the sets are the folders in `wallpapers\moving` without ` dark` / ` lig
 
 - `tools\common.ps1`: paths and helpers of all scripts. `config.json`: the user's choices. `state\` (not in git): backup, `wallpaper.txt` (set, kind), logs.
 - `tools\dock.ps1`: builds `anhvh-theme.exe` (`cargo`, target in `state\dock-build`; adds icon and manifest where no resource compiler is there) and `widgets\theme-widgets.exe`, copies the dock to `%LOCALAPPDATA%\Programs\AnhVH Theme`, writes its settings.
-- `widgets\theme-widgets.exe`: two transparent windows per screen, `bar.html` (`bar.js`, `bar.cs`) and `desktop.html` (`desktop\index.js` with `extra.js`; `host.js` answers what the page asks). `toasts.cs` moves notifications to the top centre and repairs the layer of the tray. It fills in the `const town` line and ends by itself when the dock is gone.
+- `widgets\theme-widgets.exe`: two transparent windows per screen, `bar.html` (`bar.js`, `bar.cs`) and `desktop.html` (`desktop\index.js` with `extra.js`; `host.js` answers what the page asks). Both lie on the desktop: `watch.cs` keeps every window whose title begins with "AnhVH Theme: widgets" right above it; only while a panel of the bar is open is the bar in front. `ring.cs` turns the ring of a session at work in a small window of its own (turned by the page it costs a third of a core; as a child window it would not show). `toasts.cs` moves notifications to the top centre and repairs the layer of the tray. It fills in the `const town` line and ends by itself when the dock is gone.
 - `tools\switch.ps1`: Windows wallpaper, taskbar colour (dock and panels follow it), then Lively (`setwp` per screen; `closewp` for still ones). Without parameters it is what the scheduled task runs: it starts the dock first.
 - `tools\look.ps1`: the theme or plain Windows; `state\plain.txt` keeps what to bring back, and the task starts nothing while it is there.
 - `tools\build.ps1`: builds the three C# programs with the compiler of Windows (C# 5: no `?.`, no `$""`). `theme-panel.exe` (sources in `tools\panel`) writes the data of the panels to `state\figures`: `machine.json` (figures of the machine), `sessions.json`, `research.json` (`research.cs`), `notes.json` (`notes.cs`, reads Sticky Notes only) and, while such a panel is open, `top.json` (`top.cs`). `watch.cs` keeps the panels right above the desktop and calls `switch.ps1 -Mode check -NewScreen` when the screens change.
@@ -64,13 +64,13 @@ Names of the sets are the folders in `wallpapers\moving` without ` dark` / ` lig
 
 ### Trying changes safely
 
-`tools\dock.ps1 -BuildOnly` builds without touching what runs. With the variable `SMOOTH_HOME` set to a folder the dock keeps its data there. An empty file `state\widgets\show` keeps the bar at the top visible over windows. Tests of the dock: `cargo test` in `shell\`.
+`tools\dock.ps1 -BuildOnly` builds without touching what runs. With the variable `SMOOTH_HOME` set to a folder the dock keeps its data there. Tests of the dock: `cargo test` in `shell\`.
 
 ### Pitfalls
 
 - Rust alone has to build the dock: no crate may use `raw-dylib`, which needs an assembler. `shell\vendor\windows-link` sees to that; keep it when updating the crates of Windows.
 - The window class of the dock is still `SmoothShell`; `theme-widgets.exe` looks for it.
-- Tray icons go to the first window called `Shell_TrayWnd`, which has to be the one of the dock.
+- Tray icons go to the first window called `Shell_TrayWnd`, which has to be the one of the dock. An icon added while the taskbar of Windows is in front (right after signing in) never reaches the dock, so `theme-button.exe` asks every 4 seconds and adds its icon again.
 - `.ps1` files keep their UTF-8 BOM; without it Windows PowerShell 5.1 garbles Vietnamese.
 
 ### Wallpapers

@@ -30,7 +30,7 @@ Bộ giao diện Windows 11 cho người viết code và nghiên cứu AI: thanh
 
 | Phần | Nội dung |
 |---|---|
-| **Thanh trên** | Ở góc trên bên phải: một hàng nút nhanh (chụp màn hình, terminal, thư mục Tải xuống, Task Manager, máy tính, mạng, âm thanh, nguồn) và một hàng số liệu GPU, VRAM, CPU, RAM, tốc độ mạng và ổ đĩa. Thanh tự nhường chỗ khi có cửa sổ chạm tới |
+| **Thanh trên** | Ở góc trên bên phải: một hàng nút nhanh (chụp màn hình, terminal, thư mục Tải xuống, Task Manager, máy tính, mạng, âm thanh, nguồn) và một hàng số liệu GPU, VRAM, CPU, RAM, tốc độ mạng và ổ đĩa. Thanh nằm trên hình nền như các bảng, cửa sổ mở lên sẽ che nó |
 | **5 chương trình tốn nhất** | Bấm vào số GPU, VRAM, CPU hoặc RAM để xem 5 chương trình dùng nhiều nhất |
 | **Dock** | Hiện desktop, các ứng dụng, nút "Chỉnh sửa giao diện", nhạc và lời chào, thời tiết, mạng, âm thanh, pin, ngày và giờ. Dock thay cho taskbar và tự nhường chỗ cho cửa sổ |
 | **Thông báo** | Hiện ở giữa mép trên, không đè lên dock |
@@ -251,7 +251,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Nơi xem thời tiết | `install.ps1 -City "..."`, hoặc `town` trong `config.json` | `install.ps1` |
 | Tự đổi tối/sáng theo giờ | `"byClock": true`, `dayStarts`, `nightStarts` trong `config.json` | `install.ps1` |
-| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; `bar_dark`, `bar_light` trong `tools/dock.ps1` cho dock | `install.ps1` |
+| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; `bar_dark`, `bar_light` trong `tools/dock.ps1` cho dock, `bar_opacity` ở đó là độ đặc của nền dock (0.3 rất trong, 1.0 đặc hẳn) | `install.ps1` |
 | Nút và hình dáng thanh trên | `widgets/bar.js`, `bar.css` | `install.ps1` |
 | Các mục trên dock, cỡ dock | Cài đặt của dock | không cần |
 | Chương trình của dock | `shell/` (Rust) | `install.ps1` |

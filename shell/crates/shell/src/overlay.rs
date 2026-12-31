@@ -257,7 +257,8 @@ impl Overlay {
         let mut s = GlassStyle::new(gfx, backdrop, scale, if look.bar_shadow { Self::shadow(st) } else { 0.0 })?;
         // A little light from above, as on the glass.
         s.paint = Color::parse(if st.pal.dark { &look.bar_dark } else { &look.bar_light })
-            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })));
+            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })))
+            .map(|(top, bottom)| (top.alpha(look.bar_opacity), bottom.alpha(look.bar_opacity)));
         Ok(s)
     }
     /// Pixels of the window as units of the interface.

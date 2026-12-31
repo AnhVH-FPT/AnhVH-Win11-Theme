@@ -51,7 +51,7 @@ index 63485dc..80f1a55 100644
  lto = "fat"
  codegen-units = 1
 diff --git a/crates/compose/src/glass.rs b/crates/compose/src/glass.rs
-index 7028044..7f45088 100644
+index 7028044..1eb4f5a 100644
 --- a/crates/compose/src/glass.rs
 +++ b/crates/compose/src/glass.rs
 @@ -39,13 +39,19 @@ pub enum Backdrop {
@@ -62,7 +62,7 @@ index 7028044..7f45088 100644
 +    /// `None`: it casts none.
 +    pub shadow: Option<CompositionNineGridBrush>,
      pub shadow_reach: f32,
-+    /// Its own opaque colours, top and bottom, in place of the palette's tint over a backdrop.
++    /// Its own colours, top and bottom, in place of the palette's tint over a backdrop.
 +    pub paint: Option<(Color, Color)>,
  }
  
@@ -88,7 +88,7 @@ index 7028044..7f45088 100644
  
      pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
          let c = &self.gfx.compositor;
-+        // Nothing shows through paint, so the compositor need not blur what is behind it.
++        // What is behind paint shows through as it is, if at all: the compositor has nothing to blur.
 +        self.backdrop.SetIsVisible(s.paint.is_none())?;
          match &s.backdrop {
 +            _ if s.paint.is_some() => self.backdrop.SetBrush(None)?,
@@ -122,23 +122,25 @@ index 7028044..7f45088 100644
          self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
          self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
 diff --git a/crates/core/src/config.rs b/crates/core/src/config.rs
-index a8e1a50..16a13c1 100644
+index a8e1a50..a698a12 100644
 --- a/crates/core/src/config.rs
 +++ b/crates/core/src/config.rs
-@@ -178,6 +178,12 @@ pub struct Look {
+@@ -178,6 +178,14 @@ pub struct Look {
      pub speed: MotionSpeed,
      pub marquee: bool,
      pub album_colour: bool,
-+    /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. A colour is
-+    /// opaque, so there is nothing to blur behind the bar.
++    /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. What is
++    /// behind a colour is not blurred.
 +    pub bar_dark: String,
 +    pub bar_light: String,
++    /// How solid that colour is: 0.3 (clear) – 1.0 (nothing shows through).
++    pub bar_opacity: f32,
 +    /// Shadows under the bar. Panels and menus always have theirs.
 +    pub bar_shadow: bool,
  }
  
  #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-@@ -316,7 +322,7 @@ impl Default for General {
+@@ -316,7 +324,7 @@ impl Default for General {
              clock: Clock::Auto,
              week_starts_monday: true,
              welcomed: false,
@@ -147,20 +149,22 @@ index a8e1a50..16a13c1 100644
          }
      }
  }
-@@ -332,6 +338,9 @@ impl Default for Look {
+@@ -332,6 +340,10 @@ impl Default for Look {
              speed: MotionSpeed::Normal,
              marquee: true,
              album_colour: true,
 +            bar_dark: String::new(),
 +            bar_light: String::new(),
++            bar_opacity: 1.0,
 +            bar_shadow: true,
          }
      }
  }
-@@ -460,6 +469,11 @@ impl Config {
+@@ -460,6 +472,12 @@ impl Config {
          if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
              self.look.accent.clear();
          }
++        self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.3, 1.0) } else { 1.0 };
 +        for c in [&mut self.look.bar_dark, &mut self.look.bar_light] {
 +            if Color::parse(c).is_none() {
 +                c.clear();
@@ -169,7 +173,7 @@ index a8e1a50..16a13c1 100644
          self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
          self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
      }
-@@ -503,6 +517,13 @@ mod tests {
+@@ -503,6 +521,14 @@ mod tests {
          assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
      }
  
@@ -178,7 +182,8 @@ index a8e1a50..16a13c1 100644
 +        let c = Config::parse("[look]\nbar_dark = \"#1c2143\"\nbar_light = \"blue-ish\"\nbar_shadow = false\n");
 +        assert_eq!((c.look.bar_dark.as_str(), c.look.bar_light.as_str(), c.look.bar_shadow), ("#1c2143", "", false));
 +        let c = Config::parse("");
-+        assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow);
++        assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow && c.look.bar_opacity == 1.0);
++        assert_eq!(Config::parse("[look]\nbar_opacity = 0.0").look.bar_opacity, 0.3);
 +    }
      #[test]
      fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
@@ -1445,7 +1450,7 @@ index 2014b57..3157dec 100644
  }
  
 diff --git a/crates/shell/src/overlay.rs b/crates/shell/src/overlay.rs
-index af5b852..e3760be 100644
+index af5b852..681e5a1 100644
 --- a/crates/shell/src/overlay.rs
 +++ b/crates/shell/src/overlay.rs
 @@ -9,6 +9,7 @@ use crate::win;
@@ -1473,7 +1478,7 @@ index af5b852..e3760be 100644
              wall: None,
              lens: Lens::new(gfx)?,
              thumbs: Thumbs::new(show),
-@@ -248,6 +252,14 @@ impl Overlay {
+@@ -248,6 +252,15 @@ impl Overlay {
              0.55
          }
      }
@@ -1482,13 +1487,14 @@ index af5b852..e3760be 100644
 +        let mut s = GlassStyle::new(gfx, backdrop, scale, if look.bar_shadow { Self::shadow(st) } else { 0.0 })?;
 +        // A little light from above, as on the glass.
 +        s.paint = Color::parse(if st.pal.dark { &look.bar_dark } else { &look.bar_light })
-+            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })));
++            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })))
++            .map(|(top, bottom)| (top.alpha(look.bar_opacity), bottom.alpha(look.bar_opacity)));
 +        Ok(s)
 +    }
      /// Pixels of the window as units of the interface.
      pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
          (x as f32 / self.scale, y as f32 / self.scale)
-@@ -271,9 +283,13 @@ impl Overlay {
+@@ -271,9 +284,13 @@ impl Overlay {
              }
              None => Backdrop::Live,
          };
@@ -1503,7 +1509,7 @@ index af5b852..e3760be 100644
              s.redo(&cx, &self.style)?;
          }
          self.target = None;
-@@ -379,7 +395,7 @@ impl Overlay {
+@@ -379,7 +396,7 @@ impl Overlay {
                      self.bar.push((*i, s));
                  }
                  None => {

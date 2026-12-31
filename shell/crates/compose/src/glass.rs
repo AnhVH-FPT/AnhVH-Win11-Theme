@@ -42,7 +42,7 @@ pub struct GlassStyle {
     /// `None`: it casts none.
     pub shadow: Option<CompositionNineGridBrush>,
     pub shadow_reach: f32,
-    /// Its own opaque colours, top and bottom, in place of the palette's tint over a backdrop.
+    /// Its own colours, top and bottom, in place of the palette's tint over a backdrop.
     pub paint: Option<(Color, Color)>,
 }
 
@@ -209,7 +209,7 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        // Nothing shows through paint, so the compositor need not blur what is behind it.
+        // What is behind paint shows through as it is, if at all: the compositor has nothing to blur.
         self.backdrop.SetIsVisible(s.paint.is_none())?;
         match &s.backdrop {
             _ if s.paint.is_some() => self.backdrop.SetBrush(None)?,

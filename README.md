@@ -32,7 +32,7 @@ It is a theme of its own: its dock takes the place of the taskbar, and no other 
 
 | Part | What it does |
 |---|---|
-| **Top bar** | At the top right, one row of quick buttons (snip, terminal, Downloads, Task Manager, calculator, network, sound, power) and one row of figures: GPU, VRAM, CPU, RAM, network and disk speed. It steps aside for windows that reach it |
+| **Top bar** | At the top right, one row of quick buttons (snip, terminal, Downloads, Task Manager, calculator, network, sound, power) and one row of figures: GPU, VRAM, CPU, RAM, network and disk speed. It lies on the wallpaper like the panels, and windows cover it |
 | **Top 5 programs** | Click the GPU, VRAM, CPU or RAM figure to see the five programs that use most of it |
 | **Dock** | Show desktop, your programs, the button "Chỉnh sửa giao diện" (customize), music and greetings, weather, network, sound, battery, date and clock. It takes the place of the taskbar and gives way to windows |
 | **Notifications** | They come up at the top center, not over the dock |
@@ -253,7 +253,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Town for the weather | `install.ps1 -City "..."`, or `town` in `config.json` | `install.ps1` |
 | Dark and light by the clock | `"byClock": true`, `dayStarts`, `nightStarts` in `config.json` | `install.ps1` |
-| Colors | `widgets/colours/dark.css`, `light.css` for bar and panels; `bar_dark`, `bar_light` in `tools/dock.ps1` for the dock | `install.ps1` |
+| Colors | `widgets/colours/dark.css`, `light.css` for bar and panels; `bar_dark`, `bar_light` in `tools/dock.ps1` for the dock, `bar_opacity` there for how much of the wallpaper shows through (0.3 clear, 1.0 solid) | `install.ps1` |
 | Buttons and look of the top bar | `widgets/bar.js`, `bar.css` | `install.ps1` |
 | What stands on the dock, its size | The settings of the dock | nothing |
 | The program of the dock | `shell/` (Rust) | `install.ps1` |

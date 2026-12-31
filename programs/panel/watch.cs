@@ -1,6 +1,6 @@
 // After sleep the wallpaper of Lively sometimes comes to lie over the desktop icons: this puts the icons on top again.
 // "Show desktop" (Win+D, the corner of the taskbar) lifts the desktop over the panels (widgets\desktop): they are kept right above it.
-// When another set of screens is connected, ..\switch.ps1 gives the new one its wallpaper.
+// When another set of screens is connected, ..\..\tools\switch.ps1 gives the new one its wallpaper.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,7 +36,7 @@ static class Watch {
     known = now; Script("switch.ps1", "-Mode check -NewScreen");
   }
   static void Script(string name, string args) {
-    var script = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\" + name));
+    var script = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\tools\" + name));
     using (Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" " + args) { UseShellExecute = false, CreateNoWindow = true })) { }
   }
   // The icons and the wallpapers are neighbours in one window: the icons belong first.

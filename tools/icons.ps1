@@ -3,9 +3,9 @@
 #   icons.ps1 -Check   only says where the icons are
 #   icons.ps1 -Undo    "Auto arrange icons" on again
 #   icons.ps1 -Size 38  icons of that size, laid out anew (Windows' own medium size: 48)
-#   icons.ps1 -Space 68  room for each icon, in points of 100 % (Windows' own: about 75)
+#   icons.ps1 -Space 74 -Rows 80  room for each icon, across and down, in points of 100 % (without -Rows the same for both; Windows' own: about 75)
 #   icons.ps1 -IfNeeded   lay out only if some stand level with the dock (runs when the dock starts)
-param([switch]$Check, [switch]$Undo, [switch]$IfNeeded, [ValidateRange(0, 96)][int]$Size, [ValidateRange(50, 150)][int]$Space)
+param([switch]$Check, [switch]$Undo, [switch]$IfNeeded, [ValidateRange(0, 96)][int]$Size, [ValidateRange(50, 150)][int]$Space, [ValidateRange(50, 150)][int]$Rows)
 $ErrorActionPreference = 'Stop'; New-Item -ItemType Directory -Force "$(Split-Path $PSScriptRoot)\state" | Out-Null
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Threading;
@@ -55,9 +55,9 @@ public static class DeskIcons {
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(int a, int p, IntPtr r, int w);
   [DllImport("user32.dll")] static extern int GetDpiForSystem();
   // Kept by Windows, for every folder view with icons.
-  public static void Space(int points) {
-    SetThreadDpiAwarenessContext((IntPtr)(-2)); int px = points * GetDpiForSystem() / 96;
-    SystemParametersInfo(0x0D, px, IntPtr.Zero, 3); SystemParametersInfo(0x18, px, IntPtr.Zero, 3);
+  public static void Space(int points, int rows) {
+    SetThreadDpiAwarenessContext((IntPtr)(-2)); int px = points * GetDpiForSystem() / 96, py = rows * GetDpiForSystem() / 96;
+    SystemParametersInfo(0x0D, px, IntPtr.Zero, 3); SystemParametersInfo(0x18, py, IntPtr.Zero, 3);
   }
   public static P[] Places() {
     var v = View(); var r = new P[v.ItemCount(2)];
@@ -106,7 +106,7 @@ $old = "$(Split-Path $PSScriptRoot)\state\icons.txt"
 Show-Icons
 $level = [DeskIcons]::Level(64)
 "level with the dock: $level"
-if ($Space) { [DeskIcons]::Space($Space); Start-Sleep 1 }
+if ($Space) { [DeskIcons]::Space($Space, $(if ($Rows) { $Rows } else { $Space })); Start-Sleep 1 }
 if ($Size) { [DeskIcons]::Size = $Size; Start-Sleep 1 }
 if ($Check) { return }
 $before = Get-Shape

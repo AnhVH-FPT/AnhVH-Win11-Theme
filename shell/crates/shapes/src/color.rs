@@ -143,6 +143,8 @@ pub struct Palette {
     pub good: Color,
     pub warn: Color,
     pub bad: Color,
+    /// A thin line round the pictures of programs, so that none gets lost on a ground of its own colour. Clear: none.
+    pub edge: Color,
 }
 
 impl Palette {
@@ -157,6 +159,10 @@ impl Palette {
             c = c.mix(away, 0.08);
         }
         p.rim = against.alpha(if dark { 0.13 } else { 0.10 });
+        // Nothing but what lies behind is under these letters: the quiet ones have to be stronger than on glass.
+        p.dim = against.alpha(0.86);
+        p.faint = against.alpha(0.68);
+        p.edge = if dark { Color::WHITE } else { rgb(0x161a30) }.alpha(0.2);
         (p, (c.mix(against, 0.05), c.mix(against, 0.02)))
     }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
@@ -185,6 +191,7 @@ impl Palette {
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),
+                edge: Color::WHITE.alpha(0.0),
             }
         } else {
             // White glass needs more body than black, or a dark wallpaper makes it look dirty.
@@ -213,6 +220,7 @@ impl Palette {
                 good: rgb(0x16a34a),
                 warn: rgb(0xb45309),
                 bad: rgb(0xdc2626),
+                edge: Color::BLACK.alpha(0.0),
             }
         }
     }
@@ -226,7 +234,10 @@ mod tests {
         for hex in [0xffffff, 0xf3f3f3, 0x808080, 0x777777, 0x0a1024, 0, 0xff0000, 0x00ff00, 0x2563eb, 0xffd400] {
             let (p, (top, bottom)) = Palette::on(rgb(hex), rgb(0xa78bfa), 0.7);
             assert!(p.text.contrast(top) > 5.5 && p.text.contrast(bottom) > 5.5, "{hex:06x}");
+            // Dark pictures get lost on dark, light ones on light: the line is there on both.
+            assert!(p.edge.a > 0.0 && p.edge.contrast(rgb(hex)) > 3.0, "{hex:06x}");
         }
+        assert_eq!((Palette::new(true, rgb(0xa78bfa), 0.7).edge.a, Palette::new(false, rgb(0xa78bfa), 0.7).edge.a), (0.0, 0.0));
         assert!(!Palette::on(Color::WHITE, rgb(0xa78bfa), 0.7).0.dark && Palette::on(rgb(0x0a1024), rgb(0xa78bfa), 0.7).0.dark);
     }
     #[test]

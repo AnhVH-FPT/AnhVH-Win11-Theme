@@ -51,8 +51,8 @@ row1.append(lang, blue, net, sound, power, bell, quick, off);
 
 const curve = el("canvas", "curve"), out = {}; curve.title = "Tải GPU trong khoảng một phút gần nhất"; row2.append(curve);
 const names = { gpu: "GPU", vram: "bộ nhớ card đồ họa", cpu: "bộ xử lý", ram: "bộ nhớ" };
-for (const k of ["gpu", "vram", "cpu", "ram"]) { const b = button("fig " + k, `5 chương trình dùng nhiều ${names[k]} nhất`, () => toggle(k, b, () => five(k))); b.append(el("i", "", k), out[k] = el("b", "", "–")); row2.append(b); }
-for (const [k, name, tip] of [["net", "mạng", "Mạng: ↓ tải xuống, ↑ tải lên (byte mỗi giây)"], ["disk", "đĩa", "Ổ đĩa: R đọc, W ghi (byte mỗi giây)"]]) { const s = el("span", "fig " + k); s.title = tip; s.append(el("i", "", name), out[k + 1] = el("b", "one"), out[k + 2] = el("b", "two")); row2.append(s); }
+for (const k of ["gpu", "vram", "cpu", "ram"]) { const b = button("fig " + k, `5 chương trình dùng nhiều ${names[k]} nhất`, () => toggle(k, b, () => five(k))); b.append(el("i", "", k.toUpperCase()), out[k] = el("b", "", "–")); row2.append(b); }
+for (const [k, name, tip] of [["net", "Mạng", "Mạng: ↓ tải xuống, ↑ tải lên (byte mỗi giây)"], ["disk", "Đĩa", "Ổ đĩa: R đọc, W ghi (byte mỗi giây)"]]) { const s = el("span", "fig " + k); s.title = tip; s.append(el("i", "", name), out[k + 1] = el("b", "one"), out[k + 2] = el("b", "two")); row2.append(s); }
 
 let last = {};
 function news(f) {
@@ -108,7 +108,7 @@ new ResizeObserver(fit).observe(panel);
 
 const head = (text, note) => { const h = el("div", "head"); h.append(el("b", "", text), el("span", "", note || "")); return h; };
 function five(k) {
-  const list = el("div", "list"), from = Date.now(); let seen = 0; list.append(el("div", "wait", "Đang đo…")); panel.append(head("❯ " + k, "5 chương trình dùng nhiều nhất"), list);
+  const list = el("div", "list"), from = Date.now(); let seen = 0; list.append(el("div", "wait", "Đang đo…")); panel.append(head("❯ " + k.toUpperCase(), "5 chương trình dùng nhiều nhất"), list);
   const share = k === "cpu" || k === "gpu", say = (v) => share ? vi(v, 1) + "%" : v >= 1024 ? vi(v / 1024, 1) + " GB" : vi(v, 0) + " MB";
   const look = async () => {
     if (Date.now() - from > 60000) { shut(); return; } // measuring costs a little

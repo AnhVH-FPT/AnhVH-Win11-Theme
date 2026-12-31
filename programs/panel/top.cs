@@ -1,5 +1,5 @@
 // The five programs that use most of the processor, memory, graphics card and its memory, for the panels that open from the figures on the bar
-// (widgets\bar.js). It measures only while such a panel is on the screen. Processes of one program count together.
+// (widgets\bar\bar.js). It measures only while such a panel is on the screen. Processes of one program count together.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

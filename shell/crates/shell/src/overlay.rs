@@ -323,8 +323,16 @@ impl Overlay {
     /// Give the bar its colours. `anew`: its style has just been made.
     fn dress(&mut self, st: &State, motion: Motion, anew: bool) -> Result<()> {
         let was = self.bar_pal.dark;
-        let own = self.behind.filter(|_| st.cfg.look.bar_follow).map(|c| Palette::on(c, st.mark, st.cfg.look.tint));
+        let look = &st.cfg.look;
+        let own = self.behind.filter(|_| look.bar_follow).map(|c| match Color::parse(&look.bar_colour) {
+            // What is seen is both: the letters have to suit that.
+            Some(mine) => (Palette::on(c.mix(mine, look.bar_opacity), st.mark, look.tint).0, (mine.mix(Color::WHITE, 0.04), mine.mix(Color::BLACK, 0.04))),
+            None => Palette::on(c, st.mark, look.tint),
+        });
         self.bar_pal = own.map_or(st.pal, |o| o.0);
+        if !look.icon_edge {
+            self.bar_pal.edge.a = 0.0;
+        }
         if let Some((_, paint)) = own {
             self.bar_style.paint = Some(paint);
             self.bar_style.blurred = self.crowded && matches!(self.bar_style.backdrop, Backdrop::Live);
@@ -335,6 +343,13 @@ impl Overlay {
                 s.redo(&cx, &self.bar_style)?;
             } else if own.is_some() {
                 s.glass.style(&self.bar_style, &self.bar_pal)?;
+            }
+        }
+        // The first colour may come after a window has: until then the bar was solid.
+        if own.is_some() {
+            let v = self.density(st, self.crowded);
+            for (_, s) in &self.bar {
+                s.glass.density(v, motion.popover())?;
             }
         }
         Ok(())

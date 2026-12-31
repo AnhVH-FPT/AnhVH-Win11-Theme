@@ -11,6 +11,7 @@ function Set-Plain {
   Set-ItemProperty $Colours SystemUsesLightTheme 1 -Type DWord
   Add-Type 'using System;using System.Runtime.InteropServices;public class Tell3{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,string l,uint f,uint t,out IntPtr r);}'
   $r = [IntPtr]::Zero; [void][Tell3]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, 'ImmersiveColorSet', 2, 1000, [ref]$r)
+  try { & "$PSScriptRoot\icon-font.ps1" -Plain | Out-Null } catch { }
   & "$PSScriptRoot\set-wall.ps1" -Path "$env:SystemRoot\Web\Wallpaper\Windows\img0.jpg" | Out-Null
 }
 if (-not $To) { "look: $(if (Test-Dock) { 'theme' } else { 'windows' })"; return }

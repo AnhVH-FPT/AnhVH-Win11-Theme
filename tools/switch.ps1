@@ -21,7 +21,7 @@ if (-not $Kind) { $Kind = if ($kept[1] -eq 'still') { 'still' } else { 'moving' 
 $Light = "$Set light"; $Dark = "$Set dark"
 . "$PSScriptRoot\screens.ps1"
 $StartAt = 6                                             # the moment every moving wallpaper starts with (scenes.js: show)
-$StillAt = if ($Set -eq 'Convolution') { 53 } else { 6 } # the moment to show when nothing moves
+$StillAt = if ($Set -eq 'Convolution') { 79.5 } else { 6 } # the moment to show when nothing moves
 $exe = Get-Lively; if (-not $exe) { $Kind = 'still' } # nothing to move it with
 if ($switch -and $Mode -eq 'auto') { $Mode = Get-Now; $NoButton = $true }
 
@@ -43,10 +43,19 @@ if (Test-Path $offFile) {
 }
 
 # The button on the bar. Started through Explorer, so that it outlives this task.
-$button = "$PSScriptRoot\button\theme-button.exe"
+$button = "$Root\programs\button\theme-button.exe"
 if (-not $NoButton -and (Test-Path $button) -and -not (Test-Path "$State\button.off") -and -not (Get-Process theme-button -ErrorAction SilentlyContinue)) { explorer.exe $button }
 
-# Windows moves the desktop icons when the dock starts. Give both time, then lift any that ended up level with the dock.
+# The bar at the top and the panels on the desktop; they end by themselves when the dock is gone.
+$widgets = "$Root\widgets\theme-widgets.exe"; $beside = -not $quiet -and (Test-Path $widgets) -and (Test-Dock)
+if ($beside -and -not (Get-Process theme-widgets -ErrorAction SilentlyContinue)) { explorer.exe $widgets; Start-Sleep 2 }
+# The figures for them. It ends by itself when they are gone.
+$figures = "$Root\programs\panel\theme-panel.exe"
+if ((Test-Path $figures) -and $beside -and -not (Get-Process theme-panel -ErrorAction SilentlyContinue)) { explorer.exe $figures }
+# The font under the desktop icons (icon-font.ps1), which Explorer forgets when it starts anew.
+function Names { try { & "$PSScriptRoot\icon-font.ps1" -Again | Out-Null } catch { Say "icon font: $($_.Exception.Message)" } }
+if ($Mode -in 'auto', 'check') { Names }
+# Windows moves the desktop icons when the dock starts, and the font changes the height of their rows: so this comes after both. Give both time, then lift any that ended up level with the dock.
 if ($Mode -eq 'auto' -and (Test-Path "$State\icons.on")) {
   $s = Get-Process anhvh-theme -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($s) {
@@ -54,12 +63,6 @@ if ($Mode -eq 'auto' -and (Test-Path "$State\icons.on")) {
     try { & "$PSScriptRoot\icons.ps1" -IfNeeded | Out-Null } catch { Say "icons: $($_.Exception.Message)" }
   }
 }
-# The bar at the top and the panels on the desktop; they end by themselves when the dock is gone.
-$widgets = "$Root\widgets\theme-widgets.exe"; $beside = -not $quiet -and (Test-Path $widgets) -and (Test-Dock)
-if ($beside -and -not (Get-Process theme-widgets -ErrorAction SilentlyContinue)) { explorer.exe $widgets; Start-Sleep 2 }
-# The figures for them. It ends by itself when they are gone.
-$figures = "$PSScriptRoot\panel\theme-panel.exe"
-if ((Test-Path $figures) -and $beside -and -not (Get-Process theme-panel -ErrorAction SilentlyContinue)) { explorer.exe $figures }
 if ($Mode -eq 'auto' -and -not $ByClock) { $Mode = 'check' }
 if ($Mode -eq 'check') {
   # Only what is missing: a screen that already shows its wallpaper is left alone, so nothing is loaded twice.
@@ -139,6 +142,7 @@ try {
   }
 
   $part | Out-File $partFile -Encoding ascii
+  Names
   Say "$want ($Mode): $name, $Kind"
 } catch { Say "failed: $($_.Exception.Message)"; exit 1 }
 

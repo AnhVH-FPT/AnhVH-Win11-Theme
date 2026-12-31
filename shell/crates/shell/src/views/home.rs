@@ -267,12 +267,16 @@ fn timer(ui: &mut Ui, r: Rect) {
         ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
         return;
     }
-    let focus = a.cut_right(118.0);
+    // As wide as the words need in the font that was chosen.
+    let of = |ui: &Ui, s: &str, more: f32| ui.p.measure(s, 13.0, 600).ceil() + more;
+    let wide = of(ui, &format!("{} {}", tr("Focus"), st.cfg.home.focus_minutes), 40.0).clamp(118.0, 160.0);
+    let focus = a.cut_right(wide);
     let m = st.cfg.home.focus_minutes;
     ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
     a.cut_right(8.0);
     for n in [15, 5] {
-        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
+        let wide = of(ui, &format!("{n} {}", tr("min")), 20.0).clamp(if n > 9 { 62.0 } else { 55.0 }, 90.0);
+        ui.button(a.cut_right(wide), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
         a.cut_right(6.0);
     }
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;

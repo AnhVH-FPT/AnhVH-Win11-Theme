@@ -182,12 +182,28 @@ pub struct Bitmap {
     /// Premultiplied BGRA.
     pub bgra: Vec<u8>,
     gpu: RefCell<Option<(u64, ID2D1Bitmap1)>>,
+    /// Its shape in one colour, for the line round it.
+    shape: RefCell<Option<([u8; 3], Rc<Bitmap>)>>,
 }
 
 impl Bitmap {
     pub fn new(w: u32, h: u32, bgra: Vec<u8>) -> Rc<Bitmap> {
         assert_eq!(bgra.len(), (w * h * 4) as usize);
-        Rc::new(Bitmap { w, h, bgra, gpu: RefCell::new(None) })
+        Rc::new(Bitmap { w, h, bgra, gpu: RefCell::new(None), shape: RefCell::new(None) })
+    }
+    fn shape(&self, col: Color) -> Rc<Bitmap> {
+        let ink = [col.b, col.g, col.r].map(|v| (v * 255.0).round() as u8);
+        if let Some((k, b)) = self.shape.borrow().as_ref() {
+            if *k == ink {
+                return b.clone();
+            }
+        }
+        let made = Bitmap::new(self.w, self.h, self.bgra.chunks_exact(4).flat_map(|q| {
+            let of = |v: u8| (v as u32 * q[3] as u32 / 255) as u8;
+            [of(ink[0]), of(ink[1]), of(ink[2]), q[3]]
+        }).collect());
+        *self.shape.borrow_mut() = Some((ink, made.clone()));
+        made
     }
 }
 
@@ -441,6 +457,20 @@ impl<'a> Painter<'a> {
         let to = r(a.center(b.w as f32 * k, b.h as f32 * k));
         unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
     }
+    /// The same with a line of one unit round its shape, inside `a`. Of a clear colour there is none.
+    pub fn image_edged(&self, b: &Bitmap, a: Rect, opacity: f32, edge: Color) {
+        if edge.a <= 0.0 {
+            return self.image_fit(b, a, opacity);
+        }
+        if !self.sees(a) {
+            return;
+        }
+        let (shape, a) = (b.shape(edge), a.inset(1.0, 1.0));
+        for (x, y) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
+            self.image_fit(&shape, a.offset(x, y), edge.a * opacity);
+        }
+        self.image_fit(b, a, opacity)
+    }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
         let base = Matrix3x2 { M31: self.base.M31 + r.x * self.scale, M32: self.base.M32 + r.y * self.scale, ..self.base };
@@ -466,7 +496,7 @@ impl<'a> Painter<'a> {
     }
     /// Black pixels of a rounded, blurred box: the shadow texture.
     pub(crate) fn raw(&self, w: u32, h: u32, bgra: &[u8]) {
-        let b = Bitmap { w, h, bgra: bgra.to_vec(), gpu: RefCell::new(None) };
+        let b = Bitmap { w, h, bgra: bgra.to_vec(), gpu: RefCell::new(None), shape: RefCell::new(None) };
         if let Some(img) = self.upload(&b) {
             unsafe { self.dc.DrawBitmap(&img, Some(&r(rect(0.0, 0.0, w as f32 / self.scale, h as f32 / self.scale))), 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None) }
         }

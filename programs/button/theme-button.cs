@@ -1,7 +1,7 @@
 // The button on the dock that opens "Chỉnh sửa giao diện" (light and dark, wallpapers, themes). The dock shows notification-area icons that
 // are pinned; this puts one there.
 // It also sees to the wallpaper when screens come and go (switch.ps1).
-// Switched off in its menu it leaves the file state\button.off, and stays off until install.ps1 runs again. Build: ..\build.ps1.
+// Switched off in its menu it leaves the file state\button.off, and stays off until install.ps1 runs again. Build: ..\..\tools\build.ps1.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -13,7 +13,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 static class Program {
-  static readonly string Script = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\switch.ps1"));
+  static readonly string Script = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\tools\switch.ps1"));
   static readonly string Look = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\chooser\theme-chooser"));
   static NotifyIcon icon; static Process work;
 

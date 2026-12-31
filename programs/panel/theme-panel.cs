@@ -3,8 +3,8 @@
 // watch.cs keeps the widgets and icons in their place and tells when the screens change.
 // top.cs measures the programs that use most, while a panel for that is open.
 // notes.cs reads the newest notes of Windows Sticky Notes.
-// research.cs reads how far the research projects are.
-// It keeps no conversation text, touches no sign-in and sends nothing anywhere. Build: ..\build.ps1.
+// research.cs reads how far the research projects are, running.cs which code of them runs.
+// It keeps no conversation text, touches no sign-in and sends nothing anywhere. Build: ..\..\tools\build.ps1.
 //   --once file.json   writes the sessions there once and quits;  --top file.json   the programs that use most;  --notes file.json   the notes;  --note what   opens Sticky Notes;  --research file.json   the research projects
 using System;
 using System.Collections.Generic;

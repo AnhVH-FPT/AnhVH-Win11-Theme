@@ -272,6 +272,48 @@ pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
 
+/// Where `--font` leaves the name for the copy that runs.
+pub const FONT: &str = "font.txt";
+/// The font `--font` asked for, once.
+pub fn font_asked() -> Option<String> {
+    let path = file(FONT);
+    let name = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    Some(name.trim().to_string()).filter(|n| !n.is_empty() && n.len() <= 64)
+}
+
+/// Where `--dock-colour` leaves its words.
+pub const COLOUR: &str = "dock-colour.txt";
+/// The colour `--dock-colour` asked for, once: how it is written and how solid it is, or clear.
+pub fn colour_asked() -> Option<(String, f32)> {
+    let path = file(COLOUR);
+    let said = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    colour_said(&said)
+}
+fn colour_said(s: &str) -> Option<(String, f32)> {
+    let mut w = s.split_whitespace();
+    match w.next()? {
+        "clear" => Some((String::new(), 0.0)),
+        c => {
+            smooth_core::color::Color::parse(c)?;
+            let share = w.next().map_or(Some(60.0), |p| p.parse::<f32>().ok()).filter(|p| p.is_finite())?;
+            Some((c.to_string(), (share / 100.0).clamp(0.05, 1.0)))
+        }
+    }
+}
+pub fn colour_bar(c: &mut Config, (colour, share): (String, f32)) {
+    (c.look.bar_follow, c.look.bar_colour, c.look.bar_opacity) = (true, colour, share);
+}
+#[test]
+fn a_colour_for_the_bar_is_asked_for_in_words() {
+    assert_eq!(colour_said("clear "), Some((String::new(), 0.0)));
+    assert_eq!(colour_said("#1e2347 60"), Some(("#1e2347".into(), 0.6)));
+    assert_eq!(colour_said("#1e2347"), Some(("#1e2347".into(), 0.6)));
+    assert_eq!(colour_said("#1e2347 900"), Some(("#1e2347".into(), 1.0)));
+    assert_eq!((colour_said("bluish 60"), colour_said("#1e2347 much"), colour_said("")), (None, None, None));
+}
+
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
 }
@@ -665,7 +707,9 @@ impl App {
             Tick::Behind => {
                 self.behind();
                 // Wallpapers change by themselves.
-                let next = self.behind_again.pop().unwrap_or(20_000);
+                // Over a program they do so at any time, without a window moving: another page, a film.
+                let over = self.screens.iter().any(|s| s.side == Side::Here && s.crowded() && !self.covered.contains(&s.m.id));
+                let next = self.behind_again.pop().unwrap_or(if over { 700 } else { 20_000 });
                 if self.st.cfg.look.bar_follow && self.visible {
                     self.after(Tick::Behind, next);
                 }
@@ -873,6 +917,17 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::Font) => {
+                if let Some(f) = font_asked() {
+                    self.set(|c| c.look.font = f);
+                }
+            }
+            Ev::Call(Call::Colour) => {
+                if let Some(asked) = colour_asked() {
+                    self.set(|c| colour_bar(c, asked));
+                }
+            }
+            Ev::Call(c @ (Call::EdgeOn | Call::EdgeOff)) => self.set(|s| s.look.icon_edge = c == Call::EdgeOn),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1617,6 +1672,9 @@ impl App {
             if s.side != side {
                 let from = self.along(&self.screens[n]);
                 self.screens[n].step_aside(&self.st, self.motion, side, from);
+                if side == Side::Here {
+                    self.later(Tick::Behind, 120);
+                }
                 self.dirty |= topic::CLOCK;
             }
             if pointed {

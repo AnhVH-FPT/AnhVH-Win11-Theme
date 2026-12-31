@@ -5,13 +5,14 @@ $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -gt 5) { throw 'Run this with Windows PowerShell 5.1: powershell.exe -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1' }
 & "$tools\autostart.ps1" -Remove; Stop-Mine
 # Icons hidden with the chooser would stay hidden without it.
-if ((Test-Path "$State\icon-places.txt") -and (Test-Path "$tools\chooser\theme-chooser.exe")) { Start-Process "$tools\chooser\theme-chooser.exe" '--icons on' -Wait }
+if ((Test-Path "$State\icon-places.txt") -and (Test-Path "$Root\programs\chooser\theme-chooser.exe")) { Start-Process "$Root\programs\chooser\theme-chooser.exe" '--icons on' -Wait }
 & "$tools\dock.ps1" -Remove
 $lively = Get-Lively
 if ($lively -and (Get-Process Lively -ErrorAction SilentlyContinue)) { & $lively closewp --monitor -1; Start-Sleep 2 }
 # Only the copies switch.ps1 made in Lively's library.
 foreach ($d in Get-ChildItem "$Root\wallpapers\moving" -Directory) { $c = "$env:LOCALAPPDATA\Lively Wallpaper\Library\wallpapers\cs-" + $d.Name.ToLower().Replace(' ', '-'); if (Test-Path $c) { Remove-Item $c -Recurse -Force } }
 if (Test-Path "$State\lively-start.on") { [void](Set-LivelyStart $true) }
+if (Test-Path "$State\icon-font.txt") { try { & "$tools\icon-font.ps1" -Undo | Out-Null } catch { } }
 if (Test-Path "$State\icons.on") { & "$tools\icons.ps1" -Undo | Out-Null }
 if (Test-Path "$State\lockscreen.on") { & "$tools\lockscreen.ps1" -Undo | Out-Null }
 if (Test-Path "$State\windows-before.json") {

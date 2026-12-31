@@ -6,10 +6,11 @@ Bộ giao diện Windows 11 cho người viết code và nghiên cứu AI: thanh
 
 Đây là một theme độc lập: dock của theme thay cho taskbar, không cần thêm chương trình dock nào khác. [Lively Wallpaper](https://github.com/rocksdanister/lively) làm hình nền chuyển động.
 
-![15 bộ hình nền: nửa trái bản tối, nửa phải bản sáng](docs/wallpapers.jpg)
+![Desktop khi dùng theme: thanh trên và các bảng ở bên phải, dock ở dưới](docs/images/desktop-dark.jpg)
 
 ## Mục lục
 
+- [Xem qua các tính năng](#xem-qua-các-tính-năng)
 - [Có gì trong bộ này](#có-gì-trong-bộ-này)
 - [Chuẩn bị](#chuẩn-bị)
 - [Cài từng bước](#cài-từng-bước)
@@ -24,18 +25,70 @@ Bộ giao diện Windows 11 cho người viết code và nghiên cứu AI: thanh
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Ghi công và giấy phép](#ghi-công-và-giấy-phép)
 
-## Có gì trong bộ này
+## Xem qua các tính năng
 
-![Thanh trên và các bảng, dùng dữ liệu mẫu](docs/panels.jpg)
+Mọi ảnh dưới đây dùng dữ liệu mẫu.
+
+### Desktop, bản tối và bản sáng
+
+![Theme ở bản sáng](docs/images/desktop-light.jpg)
+
+Bấm một nút là hình nền, dock, thanh trên và các bảng cùng đổi.
+
+### Dock
+
+![Dock trên hình nền tối, hình nền sáng, cửa sổ trắng và với hai màu tự chọn](docs/images/dock.jpg)
+
+Mặc định dock trong suốt. Chữ tự đổi đậm hoặc sáng theo nền phía sau: hình nền tối, hình nền sáng hay cửa sổ trắng (ba hàng đầu). Bạn cũng có thể chọn màu và độ đậm cho dock (hai hàng cuối). Dock thay cho taskbar và tự nhường chỗ cho cửa sổ: đưa chuột xuống mép dưới để hiện dock. Icon ghim không đủ chỗ sẽ nằm sau nút **⋯**.
+
+![Icon có viền mảnh và icon không viền](docs/images/icon-edge.jpg)
+
+Viền mảnh giúp icon sáng không chìm vào nền sáng, icon tối không chìm vào nền tối. Hàng trên có viền, hàng dưới không: bật tắt bằng một nút.
+
+### Thông báo, lịch, cài đặt nhanh
+
+![Một thông báo, lịch tháng và cài đặt nhanh](docs/images/islands.jpg)
+
+Thông báo mở ra như một đảo nhỏ ở mép trên. Bấm đồng hồ để xem lịch cả tháng, bấm biểu tượng mạng hoặc âm thanh để mở cài đặt nhanh.
+
+### Thanh trên
+
+![5 chương trình dùng nhiều bộ nhớ đồ họa nhất](docs/images/top5.jpg)
+
+Các nút mở nhanh và thông số máy. Bấm GPU, VRAM, CPU hoặc RAM để xem 5 chương trình dùng nhiều nhất.
+
+### Các bảng trên desktop
+
+![Thanh trên và các bảng, bản tối và bản sáng](docs/images/panels.jpg)
+
+Thời tiết, dự án nghiên cứu, các phiên Claude Code mới nhất và Sticky Notes. Bảng nào không có gì để hiện thì tự ẩn.
+
+### Bảng nghiên cứu
+
+![Chi tiết một dự án nghiên cứu mở bên cạnh bảng](docs/images/research.jpg)
+
+Khi dự án có code đang chạy, bảng cho biết đã chạy bao lâu, được bao nhiêu phần trăm, chạy để làm gì và sẽ thu được gì. Bấm vào dự án để xem các việc, kết quả và điều chờ bạn quyết định.
+
+### Cửa sổ "Chỉnh sửa giao diện"
+
+![Cửa sổ Chỉnh sửa giao diện](docs/images/chooser.jpg)
+
+Hình nền, bản tối hoặc sáng, động hoặc tĩnh, font chữ, màu dock, viền icon và đường về Windows mặc định, tất cả ở một chỗ.
+
+### Hình nền
+
+![15 bộ hình nền: nửa trái bản tối, nửa phải bản sáng](docs/images/wallpapers.jpg)
+
+## Có gì trong bộ này
 
 | Phần | Nội dung |
 |---|---|
 | **Thanh trên** | Ở góc trên bên phải: một hàng nút nhanh (chụp màn hình, terminal, thư mục Tải xuống, Task Manager, máy tính, mạng, âm thanh, nguồn) và một hàng số liệu GPU, VRAM, CPU, RAM, tốc độ mạng và ổ đĩa. Thanh nằm trên hình nền như các bảng, cửa sổ mở lên sẽ che nó |
 | **5 chương trình tốn nhất** | Bấm vào số GPU, VRAM, CPU hoặc RAM để xem 5 chương trình dùng nhiều nhất |
-| **Dock** | Hiện desktop, các ứng dụng, nút "Chỉnh sửa giao diện", trình phát nhạc (ảnh bìa, tên bài, nút lùi, phát/dừng, tiến; khi chỉnh âm lượng cũng hiện ở đó), thời tiết, mạng, âm thanh, pin, ngày và giờ. Dock trong suốt: nhìn thấy hình nền phía sau, còn cửa sổ phía sau được làm mờ nhẹ, chữ tự đổi đen hoặc trắng cho dễ đọc. Bấm đồng hồ để mở lịch cả tháng. Dock thay cho taskbar và tự nhường chỗ cho cửa sổ |
+| **Dock** | Hiện desktop, các ứng dụng, nút "Chỉnh sửa giao diện", trình phát nhạc (ảnh bìa, tên bài, nút lùi, phát/dừng, tiến; khi chỉnh âm lượng cũng hiện ở đó), thời tiết, mạng, âm thanh, pin, ngày và giờ. Dock trong suốt hoặc có màu bạn chọn: nhìn thấy hình nền phía sau, còn cửa sổ phía sau được làm mờ nhẹ, chữ tự đổi đen hoặc trắng cho dễ đọc. Viền mảnh quanh từng icon giúp icon nổi rõ trên mọi nền. Bấm đồng hồ để mở lịch cả tháng. Dock thay cho taskbar và tự nhường chỗ cho cửa sổ |
 | **Thông báo** | Đảo thông báo ở giữa mép trên: một giọt nhỏ nở ra thành thông báo rồi tự thu lại sau vài giây. Bấm vào để mở ứng dụng, bấm X để bỏ. Đảo thay khung thông báo của Windows nên không có ô trả lời nhanh; báo thức, lời nhắc và cuộc gọi vẫn dùng khung của Windows để có đủ nút |
 | **Thời tiết** | 24 giờ tới và các ngày tiếp theo ở nơi bạn chọn |
-| **Bảng nghiên cứu** | Với từng dự án: giai đoạn, kết quả mới nhất, bước tiếp theo và việc chờ bạn quyết định. Nghiên cứu đã hoàn thành nằm bên dưới. Xem [docs/research-panel.md](docs/research-panel.md) (tiếng Anh) |
+| **Bảng nghiên cứu** | Với từng dự án: giai đoạn, kết quả mới nhất, bước tiếp theo và việc chờ bạn quyết định. Khi dự án có code đang chạy (Python, R, Julia, MATLAB và một số khác), bảng hiện tên script, đã chạy bao lâu, được bao nhiêu phần trăm, chạy để làm gì và sẽ thu được gì. Nghiên cứu đã hoàn thành nằm bên dưới. Xem [docs/research-panel.md](docs/research-panel.md) (tiếng Anh) |
 | **Bảng Claude Code** | 5 phiên gần nhất của Claude Desktop (tab Code) kèm tiến độ. Bấm để mở phiên |
 | **Ghi chú** | 3 ghi chú mới nhất trong Sticky Notes của Windows |
 | **Hình nền** | 15 bộ, chọn trong một cửa sổ mở từ dock. Cửa sổ này cũng đổi qua lại giữa theme và Windows mặc định |
@@ -76,7 +129,7 @@ Bảng nào không có gì để hiện thì tự ẩn. Khi bạn cắm thêm m�
 | Không bắt buộc: Git, Claude Desktop, Microsoft Sticky Notes, Microsoft Edge | Git để tải và cập nhật; Claude và Sticky Notes cho hai bảng tương ứng; Edge để vẽ ảnh tĩnh khớp từng màn hình |
 
 - Không cần quyền quản trị, trừ khi bộ cài của Lively hỏi.
-- Repo không kèm file `.exe`. Dock được dựng trên máy bạn từ `shell/` (Rust), bốn chương trình nhỏ từ `widgets/` và `tools/` bằng trình biên dịch C# có sẵn của Windows.
+- Repo không kèm file `.exe`. Dock được dựng trên máy bạn từ `shell/` (Rust), bốn chương trình nhỏ từ `widgets/` và `programs/` bằng trình biên dịch C# có sẵn của Windows.
 - Chương trình khác đang thay taskbar (Seelen UI, Smooth…) phải được đóng trước, và không khởi động cùng Windows.
 - Hình nền động dùng thêm bộ nhớ: trên máy làm theme, với hai màn hình là khoảng 575 MB VRAM và 280 MB RAM. Hình tĩnh không tốn thêm.
 
@@ -186,7 +239,7 @@ Claude đọc [CLAUDE.md](CLAUDE.md) để biết cách kiểm tra máy, hỏi b
 | `-Wallpaper Neural` | Hình nền ban đầu. Mặc định: `Descent` |
 | `-Kind still` | Hình tĩnh. Mặc định: `moving` (động) |
 | `-Mode light` | Bản sáng. Mặc định: `dark` |
-| `-Icons` | Xếp icon desktop lên phía trên dock |
+| `-Icons` | Xếp icon desktop lên phía trên dock và hiện tên icon cùng danh sách trong File Explorer bằng font của theme |
 | `-LockScreen` | Đặt hình Descent cho màn hình khóa |
 | `-NoAutostart` | Không tạo tác vụ chạy sau khi đăng nhập |
 
@@ -198,23 +251,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -Ge
 
 ## Sử dụng
 
-### Cửa sổ "Chỉnh sửa giao diện"
+### Dùng cửa sổ "Chỉnh sửa giao diện"
 
-![Cửa sổ "Chỉnh sửa giao diện"](docs/chooser.jpg)
-
-Bấm **nút bảng màu** trên dock để mở. Bấm vào một hình nền để dùng. Các nút ở hàng đầu:
+Bấm **nút bảng màu** trên dock để mở. Bấm vào một hình nền để dùng. Các hàng phía trên hình nền ([xem ảnh](docs/images/chooser.jpg)):
 
 | Nút | Tác dụng |
 |---|---|
-| **icon**: Bật / Tắt | Hiện hoặc ẩn icon trên desktop, dock giữ nguyên. Khi hiện lại, icon về đúng chỗ cũ |
-| **hiệu ứng**: Bật / Tắt | Tắt thì đóng thanh trên, các bảng, hình nền động và nút bảng màu để nhường máy cho game. Dock vẫn còn |
+| **Icon**: Bật / Tắt | Hiện hoặc ẩn icon trên desktop, dock giữ nguyên. Khi hiện lại, icon về đúng chỗ cũ |
+| **Hiệu ứng**: Bật / Tắt | Tắt thì đóng thanh trên, các bảng, hình nền động và nút bảng màu để nhường máy cho game. Dock vẫn còn |
 | **Động / Tĩnh** | Hình nền động hoặc tĩnh. Nên chọn Tĩnh khi card đồ họa đang chạy việc nặng |
 | **Tối / Sáng** | Bản tối hoặc sáng |
-| **theme**: Theme / Windows | Dùng theme, hoặc về Windows mặc định: taskbar gốc, nền sáng, không có bảng nào. Chọn Theme để quay lại, mọi thứ trở về như trước |
+| **Theme**: Theme / Windows | Dùng theme, hoặc về Windows mặc định: taskbar gốc, nền sáng, không có bảng nào. Chọn Theme để quay lại, mọi thứ trở về như trước |
+| **Font**, **Cỡ chữ** | Font của icon desktop, File Explorer, các bảng và dock; cỡ chữ riêng cho icon và cho File Explorer |
+| **Màu dock** | "Trong suốt", một trong bảy màu có sẵn, hoặc "Màu khác…" |
+| **Độ đậm** | Màu dock đậm bao nhiêu, từ 10 đến 100% |
+| **Viền icon**: Bật / Tắt | Bật hoặc tắt viền mảnh quanh icon trên dock |
 
 Đóng bằng nút **✕**, phím **Esc** hoặc bấm ra ngoài.
 
-Khi tắt hiệu ứng hoặc đang dùng Windows mặc định, nút bảng màu không còn trên dock. Hãy mở `tools\chooser\theme-chooser.exe` (có thể ghim vào Start), hoặc chạy một trong hai lệnh:
+Khi tắt hiệu ứng hoặc đang dùng Windows mặc định, nút bảng màu không còn trên dock. Hãy mở `programs\chooser\theme-chooser.exe` (có thể ghim vào Start), hoặc chạy một trong hai lệnh:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\effects.ps1 -On
@@ -251,11 +306,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Nơi xem thời tiết | `install.ps1 -City "..."`, hoặc `town` trong `config.json` | `install.ps1` |
 | Tự đổi tối/sáng theo giờ | `"byClock": true`, `dayStarts`, `nightStarts` trong `config.json` | `install.ps1` |
-| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; dock trong suốt: `bar_opacity` trong `tools/dock.ps1` cho nó màu nền trở lại (0 trong suốt, 1.0 đặc hẳn), lấy theo thứ phía sau, hoặc theo `bar_dark`, `bar_light` khi tắt `bar_follow` | `install.ps1` |
-| Nút và hình dáng thanh trên | `widgets/bar.js`, `bar.css` | `install.ps1` |
+| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; dock: chọn ở hàng "Màu dock" trong "Chỉnh sửa giao diện", đổi ngay, không cần cài lại | `install.ps1` |
+| Nút và hình dáng thanh trên | `widgets/bar/bar.js`, `bar.css` | `install.ps1` |
 | Các mục trên dock, cỡ dock | Cài đặt của dock | không cần |
 | Chương trình của dock | `shell/` (Rust) | `install.ps1` |
-| Cỡ icon desktop | `tools\icons.ps1 -Size 32 -Space 76` | |
+| Cỡ và khoảng cách icon desktop | `tools\icons.ps1 -Size 32 -Space 74 -Rows 80` (khoảng cách ngang và dọc cho mỗi icon) | |
+| Font chữ | Trong "Chỉnh sửa giao diện": hàng "Font" (7 font) đổi cùng lúc icon desktop, File Explorer, các bảng và dock. Hàng "Cỡ chữ" chỉnh cỡ cho icon và File Explorer; các bảng và dock giữ cỡ cố định. Hoặc `tools\icon-font.ps1 -Font "Cascadia Code" -Size 9 -Files 11`; `-Undo` để trả lại | |
 | Dự án trong bảng nghiên cứu | [docs/research-panel.md](docs/research-panel.md) | không cần, bảng tự đọc file |
 
 **Sửa hoặc thêm hình nền** (cần [Node.js](https://nodejs.org)): mọi cảnh nằm trong `wallpapers/src/scenes.js`. Sửa xong, chạy `node wallpapers/src/build.js` rồi chọn lại hình nền. Ở cảnh `convolution` và `descent`, tăng số `SLOW` thì hình chạy chậm hơn. Bộ mới cần hai thư mục `wallpapers/moving/<Tên> dark` và `<Tên> light`, mỗi thư mục có `thumbnail.jpg`, cùng hai ảnh `.jpg` trùng tên trong `wallpapers/still`.
@@ -322,7 +378,7 @@ Bắt đầu bằng `install.ps1 -Check`, sau đó xem các file log trong `stat
 - Theme không gửi gì về bạn đi đâu, trừ phần thời tiết: tọa độ nơi bạn chọn được gửi tới [Open-Meteo](https://open-meteo.com), và `-City` gửi tên nơi đó một lần để tra tọa độ.
 - Bảng Claude Code đọc danh sách và nhật ký phiên trên máy này. Tên phiên, thư mục, trạng thái và các bước được ghi vào một file trong `state\figures`.
 - Bảng ghi chú chỉ đọc dữ liệu của Sticky Notes. Phần đầu của 3 ghi chú mới nhất được ghi vào cùng thư mục đó.
-- Bảng nghiên cứu chỉ đọc file trong dự án của bạn.
+- Bảng nghiên cứu chỉ đọc file trong dự án của bạn. Để biết code nào đang chạy, bảng xem danh sách chương trình của Windows: tên, dòng lệnh, thư mục và giờ bắt đầu. Mục đích của việc đang chạy lấy từ file của dự án, hoặc từ lời mô tả khi Claude Code khởi chạy nó, trong nhật ký phiên. Không gửi gì đi đâu.
 - Cài đặt của Claude Code không bị thay đổi.
 
 Những nội dung này hiện ngay trên desktop. Hãy lưu ý khi bạn chia sẻ màn hình.
@@ -335,14 +391,15 @@ config.json                   nơi xem thời tiết, đổi tối/sáng theo gi
 CLAUDE.md                     hướng dẫn cho Claude Code
 docs/research-panel.md        các file mà bảng nghiên cứu đọc
 shell/                        dock (Rust, GPL-3; xem shell/CHANGES.md)
-widgets/                      thanh trên và các bảng
+widgets/bar, desktop          thanh trên, các bảng
+widgets/colours               màu của chúng, tối và sáng
 wallpapers/moving, still      hình động (HTML) và hình tĩnh 4K
 wallpapers/src                mã nguồn hình nền
 tools/switch.ps1              đổi hình nền, tối/sáng
 tools/effects.ps1             tắt và bật hiệu ứng
 tools/look.ps1                dùng theme hoặc về Windows mặc định
 tools/dock.ps1                dựng dock và ghi cài đặt của dock
-tools/chooser, button, panel  mã nguồn của ba chương trình nhỏ
+programs/                     mã nguồn các chương trình nhỏ: chooser, button, panel, lively
 state/                        tạo trên máy bạn: bản lưu, lựa chọn, log (không đưa lên Git)
 ```
 

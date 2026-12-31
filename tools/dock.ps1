@@ -65,7 +65,7 @@ function Build-Widgets {
     if (-not $f) { throw "$d was not found in the folder of Lively Wallpaper, where the widgets take it from. Install Lively first." }
     Copy-Item $f.FullName $p
   }
-  & "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize /codepage:65001 "/out:$p\theme-widgets.exe" /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$p\Microsoft.Web.WebView2.Core.dll" "/r:$p\Microsoft.Web.WebView2.WinForms.dll" "$p\theme-widgets.cs" "$p\bar.cs" "$p\tray.cs" "$p\ring.cs"
+  & "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize /codepage:65001 "/out:$p\theme-widgets.exe" /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$p\Microsoft.Web.WebView2.Core.dll" "/r:$p\Microsoft.Web.WebView2.WinForms.dll" "$p\theme-widgets.cs" "$p\bar\bar.cs" "$p\tray.cs" "$p\ring.cs"
   if ($LASTEXITCODE) { throw 'the build of theme-widgets.exe failed' }; '  built: widgets\theme-widgets.exe'
 }
 # One value in one section; what is not there yet is added at its top. A list may run over several lines.
@@ -81,8 +81,9 @@ function Set-Dock($file) {
   Put-Value bar order '["show-desktop", "apps", "tray", "pill", "status"]'; Put-Value bar edge '"bottom"'; Put-Value bar hide '"covered"'; Put-Value bar reserve_space 'false'; Put-Value bar all_screens 'true'; Put-Value bar floating_panels 'true'
   if ($script:t -notmatch 'app:theme-button:1') { $pins = [regex]::Match($script:t, '(?m)^tray_pins = \[([^\]]*)\]').Groups[1].Value.Trim().TrimEnd(','); Put-Value bar tray_pins "[$(@('"app:theme-button:1"', $pins | Where-Object { $_ }) -join ', ')]" }
   Put-Value alerts in_pill 'true'; Put-Value alerts island 'true' # they come up in an island at the top, in place of the window of Windows
-  Put-Value look accent '"#a78bfa"'; Put-Value look font '"Cascadia Code"'; Put-Value look theme '"auto"'; Put-Value look glass '"live"'; Put-Value look tint '0.75'
-  Put-Value look bar_dark '"#1e2347"'; Put-Value look bar_light '"#f3f5fd"'; Put-Value look bar_opacity '0'; Put-Value look bar_follow 'true'; Put-Value home calendar_apart 'true'; Put-Value look bar_shadow 'false'; Put-Value look lively 'true'
+  Put-Value look accent '"#a78bfa"'; Put-Value look font "`"$(if (Test-Path "$State\icon-font.txt") { @(Get-Content "$State\icon-font.txt")[0] } else { 'Cascadia Code' })`""; # the one chosen in the chooser
+  Put-Value look theme '"auto"'; Put-Value look glass '"live"'; Put-Value look tint '0.75'
+  Put-Value look bar_dark '"#1e2347"'; Put-Value look bar_light '"#f3f5fd"'; if ($script:t -notmatch '(?m)^bar_colour = "#') { Put-Value look bar_opacity '0' }; Put-Value look bar_follow 'true'; Put-Value home calendar_apart 'true'; Put-Value look bar_shadow 'false'; Put-Value look lively 'true'
   New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; Put $file $script:t
 }
 

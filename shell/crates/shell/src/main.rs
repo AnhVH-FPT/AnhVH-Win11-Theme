@@ -31,6 +31,11 @@ const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --quit        end the running copy
+  --font NAME   use this font, at once where a copy runs
+  --dock-colour clear | #RRGGBB PERCENT
+                give the bar this colour, at once where a copy runs
+  --icon-edge on | off
+                a thin line round the icons of the bar
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
@@ -71,6 +76,35 @@ fn main() {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {
                 guard::ended(pid, Duration::from_secs(10));
+            }
+        }
+        "--font" if !arg(1).is_empty() => {
+            let _ = std::fs::write(app::file(app::FONT), arg(1));
+            if win::call(win::Call::Font).is_none() {
+                let path = app::file("config.toml");
+                let mut c = smooth_core::config::Config::load(&path);
+                c.look.font = app::font_asked().unwrap_or(c.look.font);
+                let _ = c.save(&path);
+            }
+        }
+        "--dock-colour" if !arg(1).is_empty() => {
+            let _ = std::fs::write(app::file(app::COLOUR), format!("{} {}", arg(1), arg(2)));
+            if win::call(win::Call::Colour).is_none() {
+                let path = app::file("config.toml");
+                let mut c = smooth_core::config::Config::load(&path);
+                if let Some(asked) = app::colour_asked() {
+                    app::colour_bar(&mut c, asked);
+                    let _ = c.save(&path);
+                }
+            }
+        }
+        "--icon-edge" if matches!(arg(1), "on" | "off") => {
+            let on = arg(1) == "on";
+            if win::call(if on { win::Call::EdgeOn } else { win::Call::EdgeOff }).is_none() {
+                let path = app::file("config.toml");
+                let mut c = smooth_core::config::Config::load(&path);
+                c.look.icon_edge = on;
+                let _ = c.save(&path);
             }
         }
         "--install" => end(install::install()),

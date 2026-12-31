@@ -184,6 +184,10 @@ pub struct Look {
     pub bar_follow: bool,
     pub bar_dark: String,
     pub bar_light: String,
+    /// `#rrggbb` that the bar has while it follows, in place of the colour behind it; its letters still suit what can be seen. Empty: none.
+    pub bar_colour: String,
+    /// A thin line round the icons of the bar while it follows.
+    pub icon_edge: bool,
     /// How solid that colour is: 0.0 (clear) – 1.0 (nothing shows through).
     pub bar_opacity: f32,
     /// Shadows under the bar. Panels and menus always have theirs.
@@ -351,6 +355,8 @@ impl Default for Look {
             bar_follow: false,
             bar_dark: String::new(),
             bar_light: String::new(),
+            bar_colour: String::new(),
+            icon_edge: true,
             bar_opacity: 1.0,
             bar_shadow: true,
             lively: false,
@@ -483,7 +489,7 @@ impl Config {
             self.look.accent.clear();
         }
         self.look.bar_opacity = if self.look.bar_opacity.is_finite() { self.look.bar_opacity.clamp(0.0, 1.0) } else { 1.0 };
-        for c in [&mut self.look.bar_dark, &mut self.look.bar_light] {
+        for c in [&mut self.look.bar_dark, &mut self.look.bar_light, &mut self.look.bar_colour] {
             if Color::parse(c).is_none() {
                 c.clear();
             }

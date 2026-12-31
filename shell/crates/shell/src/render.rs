@@ -29,6 +29,7 @@ use windows::Win32::System::WinRT::*;
 
 /// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
+/// `theme=button.png [colour=#rrggbb,0.6] [edge=off]`: as this theme has it; for the bar the picture is the strip of the screen behind it.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
         RoInitialize(RO_INIT_SINGLETHREADED)?;
@@ -64,6 +65,10 @@ pub fn run(args: &[String]) -> Result<()> {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
         };
+        if let Some(button) = val("theme") {
+            as_theme(&mut st, button, val("colour"), val("edge") != Some("off"), list.is_empty());
+            gfx.shared.set_family(&st.cfg.look.font);
+        }
         let out = args.get(1).cloned().unwrap_or("out.png".into());
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
@@ -80,6 +85,35 @@ pub fn run(args: &[String]) -> Result<()> {
             eprintln!("does not fit: {s}");
         }
         Ok(())
+    }
+}
+
+/// The settings of the theme, and for the bar the letters that suit what is behind it.
+fn as_theme(st: &mut State, button: &str, colour: Option<&str>, edge: bool, bar: bool) {
+    let c = &mut st.cfg;
+    c.bar.order = vec![Island::ShowDesktop, Island::Apps, Island::Tray, Island::Pill, Island::Status];
+    (c.look.font, c.look.bar_follow, c.look.bar_opacity, c.look.icon_edge) = ("Cascadia Code".into(), true, 0.0, edge);
+    (c.home.calendar_apart, c.alerts.island) = (true, true);
+    st.code = None;
+    if let Ok(p) = os::image::load(button, 64) {
+        st.icons.borrow_mut().insert("tray:0".into(), Some(Bitmap::new(p.w, p.h, p.bgra.clone())));
+        let mut icon = os::tray::Icon::default();
+        (icon.tip, icon.pin_key, icon.image) = ("Chỉnh sửa giao diện".into(), "button".into(), Some(Arc::new(p)));
+        st.tray = vec![icon];
+        st.cfg.bar.tray_pins = vec!["button".into()];
+    }
+    let Some(b) = st.wallpaper.clone().filter(|_| bar) else { return };
+    let n = (b.bgra.len() / 4).max(1) as f32 * 255.0;
+    let mean = |i: usize| b.bgra.iter().skip(i).step_by(4).map(|v| *v as f32).sum::<f32>() / n;
+    let mut seen = Color { r: mean(2), g: mean(1), b: mean(0), a: 1.0 };
+    if let Some((c, o)) = colour.and_then(|s| s.split_once(',')).and_then(|(c, o)| Some((Color::parse(c)?, o.parse::<f32>().ok()?))) {
+        st.cfg.look.bar_opacity = o;
+        st.cfg.look.bar_colour = colour.unwrap_or("").chars().take(7).collect();
+        seen = seen.mix(c, o);
+    }
+    st.pal = Palette::on(seen, st.accent, st.cfg.look.tint).0;
+    if !edge {
+        st.pal.edge.a = 0.0;
     }
 }
 
@@ -401,7 +435,13 @@ fn agent(title: &str, phase: Phase) -> Agent {
     Agent { id: title.into(), title: title.into(), project: "Notes".into(), run: String::new(), phase }
 }
 
-fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32, bar: bool) {
+    if bar && st.cfg.look.bar_follow {
+        if let Some(c) = Color::parse(&st.cfg.look.bar_colour) {
+            p.fill(r, radius, c.alpha(st.cfg.look.bar_opacity));
+        }
+        return p.stroke(r, radius, 1.0, st.pal.rim);
+    }
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
@@ -478,13 +518,13 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 for (i, r) in all {
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
+                    glass(p, st, r, views::radius(&what, r.h), true);
                     view(p, st, ctx, &what, r);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, r, views::radius(x, r.h), false);
                 view(p, st, ctx, x, r);
             }
         }

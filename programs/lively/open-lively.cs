@@ -1,6 +1,6 @@
 // Opens Lively Wallpaper so that its moving wallpapers are drawn by the graphics card inside the processor (Intel, AMD) and leave the memory of the
 // other one alone: some 40 MB there instead of 260 to 310. Lively has no setting for it, and the one of Windows would count for every program that uses
-// WebView2. So it goes along as a word in the surroundings of this one program. With a single card nothing changes. Build: ..\build.ps1
+// WebView2. So it goes along as a word in the surroundings of this one program. With a single card nothing changes. Build: ..\..\tools\build.ps1
 using System;
 using System.Diagnostics;
 using System.IO;

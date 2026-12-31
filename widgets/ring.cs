@@ -1,6 +1,6 @@
 // The turning part of the ring beside a session at work. Turned by the page it costs a third of a core at 30 pictures a second, since the whole page is
 // put together anew for each. Here it is a small window of its own over the page, with pictures drawn once: smooth, and next to nothing to do.
-// The page says where its rings are and hides its own arc (extra.js).
+// The page says where its rings are and hides its own arc (desktop\extra.js).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

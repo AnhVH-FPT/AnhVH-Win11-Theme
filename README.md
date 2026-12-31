@@ -6,12 +6,13 @@ A Windows 11 desktop for people who write code and do AI research: a top bar, a 
 
 It is a theme of its own: its dock takes the place of the taskbar, and no other dock program is needed. [Lively Wallpaper](https://github.com/rocksdanister/lively) moves the wallpapers.
 
-![The 15 wallpapers: dark on the left half, light on the right half](docs/wallpapers.jpg)
+![The desktop with the theme: top bar and panels on the right, the dock below](docs/images/desktop-dark.jpg)
 
 > **The interface is in Vietnamese.** This guide gives the meaning of the words you will see on the screen.
 
 ## Contents
 
+- [A tour](#a-tour)
 - [What you get](#what-you-get)
 - [Before you start](#before-you-start)
 - [Install, step by step](#install-step-by-step)
@@ -26,18 +27,70 @@ It is a theme of its own: its dock takes the place of the taskbar, and no other 
 - [Folders](#folders)
 - [Credits and license](#credits-and-license)
 
-## What you get
+## A tour
 
-![Top bar and panels, with sample data](docs/panels.jpg)
+All pictures show made-up data.
+
+### The desktop, dark and light
+
+![The theme in its light version](docs/images/desktop-light.jpg)
+
+One press changes the wallpaper, the dock, the bar and the panels together.
+
+### The dock
+
+![The dock over a dark wallpaper, a light wallpaper, a white window, and in two colours of its own](docs/images/dock.jpg)
+
+The dock is clear by default. Its letters turn dark or light by themselves, over a dark wallpaper, a light one or a white window (the first three rows). You can also give it a colour and say how solid that is (the last two). It takes the place of the taskbar and gives way to windows: move the mouse to the bottom edge to see it. Pins that do not fit go behind a **⋯** button.
+
+![Icons with the thin line, and without](docs/images/icon-edge.jpg)
+
+A thin line keeps light icons visible on light ground and dark ones on dark. Above with it, below without: one switch.
+
+### Notifications, calendar, quick settings
+
+![A notification, the calendar and the quick settings](docs/images/islands.jpg)
+
+A notification opens as a small island at the top. The clock opens a whole month, the network and sound icons open the quick settings.
+
+### The bar at the top
+
+![The five programs that use most graphics memory](docs/images/top5.jpg)
+
+Quick buttons, and the figures of the machine. Click GPU, VRAM, CPU or RAM to see the five programs that use most of it.
+
+### The panels
+
+![Bar and panels, dark and light](docs/images/panels.jpg)
+
+Weather, research projects, the newest Claude Code sessions and Sticky Notes. A panel with nothing to show stays hidden.
+
+### The research panel
+
+![The details of a research project beside the panel](docs/images/research.jpg)
+
+While code of a project runs, you see for how long, how far it is, what it is for and what comes out of it. Click the project for its tasks, results and open decisions.
+
+### The customize window
+
+![The window Chỉnh sửa giao diện](docs/images/chooser.jpg)
+
+Wallpaper, dark or light, moving or still, font, colour of the dock, line round the icons, and the way back to plain Windows, in one place.
+
+### The wallpapers
+
+![The 15 wallpapers: dark on the left half, light on the right half](docs/images/wallpapers.jpg)
+
+## What you get
 
 | Part | What it does |
 |---|---|
 | **Top bar** | At the top right, one row of quick buttons (snip, terminal, Downloads, Task Manager, calculator, network, sound, power) and one row of figures: GPU, VRAM, CPU, RAM, network and disk speed. It lies on the wallpaper like the panels, and windows cover it |
 | **Top 5 programs** | Click the GPU, VRAM, CPU or RAM figure to see the five programs that use most of it |
-| **Dock** | Show desktop, your programs, the button "Chỉnh sửa giao diện" (customize), a music player (cover, title, previous, play/pause, next; the volume appears there too while you change it), weather, network, sound, battery, date and clock. The dock is clear: the wallpaper shows through, a window behind it is softly blurred, and the letters turn dark or light to stay readable. The clock opens a calendar of the whole month. It takes the place of the taskbar and gives way to windows |
+| **Dock** | Show desktop, your programs, the button "Chỉnh sửa giao diện" (customize), a music player (cover, title, previous, play/pause, next; the volume appears there too while you change it), weather, network, sound, battery, date and clock. The dock is clear, or has a colour you choose: the wallpaper shows through, a window behind it is softly blurred, and the letters turn dark or light to stay readable. A thin line round each icon keeps it visible on any ground. The clock opens a calendar of the whole month. It takes the place of the taskbar and gives way to windows |
 | **Notifications** | An island at the top center: a small drop opens into the message and closes again after some seconds. Click it to open the app, X to dismiss. It takes the place of the notification window of Windows, so there is no quick reply in it; alarms, reminders and calls keep the window of Windows with its buttons |
 | **Weather** | The next 24 hours and the coming days for your town |
-| **Research panel** | For each research project: the phase, the latest result, the next step and what waits for your decision. Finished studies are listed below. See [docs/research-panel.md](docs/research-panel.md) |
+| **Research panel** | For each research project: the phase, the latest result, the next step and what waits for your decision. While code of a project runs (Python, R, Julia, MATLAB and others), it also shows which script, for how long, how far it is, what it is for and what comes out of it. Finished studies are listed below. See [docs/research-panel.md](docs/research-panel.md) |
 | **Claude Code panel** | Your five newest Claude Desktop sessions (Code tab) with their progress. Click one to open it |
 | **Notes** | Your three newest notes from Windows Sticky Notes |
 | **Wallpapers** | 15 sets, chosen in a window that opens from the dock. The same window changes between the theme and plain Windows |
@@ -78,7 +131,7 @@ Panels with nothing to show stay hidden. When you plug in another screen, it get
 | Optional: Git, Claude Desktop, Microsoft Sticky Notes, Microsoft Edge | Git to download and update; Claude and Sticky Notes for their panels; Edge draws a matching still picture for each screen |
 
 - You do not need administrator rights, unless the Lively installer asks for them.
-- There is no `.exe` in this repository. The dock is built on your computer from `shell/` (Rust), four small programs from `widgets/` and `tools/` with the C# compiler that comes with Windows.
+- There is no `.exe` in this repository. The dock is built on your computer from `shell/` (Rust), four small programs from `widgets/` and `programs/` with the C# compiler that comes with Windows.
 - Another program that replaces the taskbar (Seelen UI, Smooth, …) must be closed first, and must not start with Windows.
 - Moving wallpapers use memory: on the computer this was made on, about 575 MB VRAM and 280 MB RAM with two screens. Still wallpapers use none.
 
@@ -188,7 +241,7 @@ Claude reads [CLAUDE.md](CLAUDE.md), which tells it how to check the computer, a
 | `-Wallpaper Neural` | First wallpaper. Default: `Descent` |
 | `-Kind still` | Still picture. Default: `moving` |
 | `-Mode light` | Light version. Default: `dark` |
-| `-Icons` | Lays the desktop icons out above the dock |
+| `-Icons` | Lays the desktop icons out above the dock and shows their names, and the lists of File Explorer, in the font of the theme |
 | `-LockScreen` | Puts the Descent picture on the lock screen |
 | `-NoAutostart` | Creates no task that runs after signing in |
 
@@ -200,23 +253,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -Ge
 
 ## Using it
 
-### The customize window
+### "Chỉnh sửa giao diện" (customize)
 
-![The window "Chỉnh sửa giao diện"](docs/chooser.jpg)
-
-Click the **palette** on the dock to open "Chỉnh sửa giao diện". Click a wallpaper to use it. The switches at the top:
+Click the **palette** on the dock to open it. Click a wallpaper to use it. The rows above the wallpapers ([picture](docs/images/chooser.jpg)):
 
 | On the screen | Meaning |
 |---|---|
-| **icon**: Bật / Tắt | Show / hide the desktop icons. The dock stays. Shown again, the icons go back to their places |
-| **hiệu ứng**: Bật / Tắt | Effects on / off. Off closes the top bar, the panels, the moving wallpaper and the button, to leave the computer to a game. The dock stays |
+| **Icon**: Bật / Tắt | Show / hide the desktop icons. The dock stays. Shown again, the icons go back to their places |
+| **Hiệu ứng**: Bật / Tắt | Effects on / off. Off closes the top bar, the panels, the moving wallpaper and the button, to leave the computer to a game. The dock stays |
 | **Động / Tĩnh** | Moving / still wallpaper. Choose still while the graphics card has heavy work |
 | **Tối / Sáng** | Dark / light |
-| **theme**: Theme / Windows | The theme, or Windows as it comes: its own taskbar, light, without panels. Choose Theme to come back; everything returns as it was |
+| **Theme**: Theme / Windows | The theme, or Windows as it comes: its own taskbar, light, without panels. Choose Theme to come back; everything returns as it was |
+| **Font**, **Cỡ chữ** | The font of desktop icons, File Explorer, panels and dock; the size for icons and for File Explorer |
+| **Màu dock** | Colour of the dock: "Trong suốt" (clear), one of seven, or "Màu khác…" (another colour) |
+| **Độ đậm** | How solid that colour is, 10 to 100 % |
+| **Viền icon**: Bật / Tắt | The thin line round the icons of the dock, on / off |
 
 Close it with **✕**, **Esc** or a click outside.
 
-With the effects off, or with plain Windows, the palette is gone from the dock. Open `tools\chooser\theme-chooser.exe` (pin it to Start if you like), or run one of these:
+With the effects off, or with plain Windows, the palette is gone from the dock. Open `programs\chooser\theme-chooser.exe` (pin it to Start if you like), or run one of these:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\effects.ps1 -On
@@ -253,11 +308,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Town for the weather | `install.ps1 -City "..."`, or `town` in `config.json` | `install.ps1` |
 | Dark and light by the clock | `"byClock": true`, `dayStarts`, `nightStarts` in `config.json` | `install.ps1` |
-| Colors | `widgets/colours/dark.css`, `light.css` for bar and panels; the dock is clear: `bar_opacity` in `tools/dock.ps1` gives it a colour of its own again (0 clear, 1.0 solid), taken from what lies behind it, or `bar_dark`, `bar_light` with `bar_follow` off | `install.ps1` |
-| Buttons and look of the top bar | `widgets/bar.js`, `bar.css` | `install.ps1` |
+| Colors | `widgets/colours/dark.css`, `light.css` for bar and panels; the dock: the row "Màu dock" in "Chỉnh sửa giao diện", at once and without the installer | `install.ps1` |
+| Buttons and look of the top bar | `widgets/bar/bar.js`, `bar.css` | `install.ps1` |
 | What stands on the dock, its size | The settings of the dock | nothing |
 | The program of the dock | `shell/` (Rust) | `install.ps1` |
-| Size of the desktop icons | `tools\icons.ps1 -Size 32 -Space 76` | |
+| Size and spacing of the desktop icons | `tools\icons.ps1 -Size 32 -Space 74 -Rows 80` (room for each icon, across and down) | |
+| Font | In "Chỉnh sửa giao diện": the row "Font" (seven to choose from) changes the desktop icons, File Explorer, the panels and the dock at once. The row "Cỡ chữ" sets the size for icons and File Explorer; panels and dock keep theirs. Or `tools\icon-font.ps1 -Font "Cascadia Code" -Size 9 -Files 11`; `-Undo` goes back | |
 | Projects in the research panel | [docs/research-panel.md](docs/research-panel.md) | nothing, it reads the files by itself |
 
 **Change or add a wallpaper** (needs [Node.js](https://nodejs.org)): every scene is in `wallpapers/src/scenes.js`. After a change run `node wallpapers/src/build.js` and choose the wallpaper again. In the scenes `convolution` and `descent` a larger `SLOW` makes the picture slower. A new set needs the folders `wallpapers/moving/<Name> dark` and `<Name> light`, each with `thumbnail.jpg`, and two `.jpg` pictures of the same names in `wallpapers/still`.
@@ -324,7 +380,7 @@ Start with `install.ps1 -Check`, then look at the log files in `state\`. Scripts
 - The theme sends nothing about you anywhere, except for the weather: the coordinates of your town go to [Open-Meteo](https://open-meteo.com), and `-City` sends the name of the town once to look it up.
 - The Claude Code panel reads the list and the logs of your sessions on this computer. Titles, folders, states and steps are written to a file in `state\figures`.
 - The notes panel only reads the Sticky Notes database. The beginning of your three newest notes is written to the same folder.
-- The research panel only reads the files of your projects.
+- The research panel only reads the files of your projects. To see running code it looks at the list of programs in Windows: name, command line, folder and start time. What a run is for comes from the files of the project, or from the words with which Claude Code started it, in the log of the session. Nothing is sent anywhere.
 - The settings of Claude Code are not changed.
 
 These texts are visible on your desktop. Keep that in mind when you share your screen.
@@ -337,14 +393,15 @@ config.json                   town for the weather, dark and light by the clock
 CLAUDE.md                     guide for Claude Code
 docs/research-panel.md        the files that the research panel reads
 shell/                        the dock (Rust, GPL-3; see shell/CHANGES.md)
-widgets/                      the bar at the top and the panels
+widgets/bar, desktop          the bar at the top, the panels
+widgets/colours               their colours, dark and light
 wallpapers/moving, still      moving wallpapers (HTML) and 4K stills
 wallpapers/src                source of the wallpapers
 tools/switch.ps1              changes the wallpaper, dark and light
 tools/effects.ps1             effects off and on
 tools/look.ps1                the theme, or Windows as it comes
 tools/dock.ps1                builds the dock and writes its settings
-tools/chooser, button, panel  source of the three small programs
+programs/                     source of the small programs: chooser, button, panel, lively
 state/                        made on your computer: backup, choices, logs (not in Git)
 ```
 

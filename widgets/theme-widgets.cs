@@ -1,4 +1,4 @@
-// What belongs to the theme beside its dock (..\shell): the bar at the top (bar.cs, bar.js), the layer of the tray (tray.cs), and the desktop panels (desktop).
+// What belongs to the theme beside its dock (..\shell): the bar at the top (folder bar), the layer of the tray (tray.cs), and the desktop panels (desktop).
 // Each in a window of its own on every screen.
 // host.js answers what the page asks; extra.js adds the figures of the machine, since the dock shows the tray icons itself.
 // theme-panel.exe writes the figures and keeps the windows right above the desktop (it knows them by their title).
@@ -49,12 +49,19 @@ static class Program {
   static readonly string Here = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), Root = Path.GetFullPath(Path.Combine(Here, ".."));
   static readonly string Widget = Path.Combine(Root, @"widgets\desktop"), Shared = Path.Combine(Root, @"widgets\colours"), Keep = Path.Combine(Root, @"state\widgets");
   static readonly string Figures = Path.Combine(Root, @"state\figures");
-  static readonly List<Sheet> open = new List<Sheet>(); static CoreWebView2Environment env; static string mode, seen = ""; static DateTime changed, smooth = DateTime.UtcNow; static bool again;
+  static readonly List<Sheet> open = new List<Sheet>(); static CoreWebView2Environment env; static string mode, font = Font(), seen = ""; static DateTime changed, smooth = DateTime.UtcNow; static bool again;
 
   static void Note(string s) { try { var f = Path.Combine(Root, @"state\widgets.log"); if (File.Exists(f) && new FileInfo(f).Length > 50000) File.Delete(f); File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss  ") + s + "\r\n"); } catch (IOException) { } }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
   static string Mode() { var v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0); return v is int && (int)v == 1 ? "light" : "dark"; }
-  static object Themes() { return new[] { new { id = "@descent/theme", sharedStyles = File.ReadAllText(Path.Combine(Shared, Mode() + ".css")) + File.ReadAllText(Path.Combine(Shared, "base.css")) } }; }
+  // The font chosen in "Chỉnh sửa giao diện" (first line of state\icon-font.txt), without a choice that of the theme. Signs it lacks come from the next ones.
+  static string Font() { try { var l = File.ReadAllLines(Path.Combine(Root, @"state\icon-font.txt")); if (l.Length > 0 && Regex.IsMatch(l[0], @"^[\w .\-]{1,40}$")) return l[0].Trim(); } catch (IOException) { } return "Cascadia Code"; }
+  static string Letters() {
+    // Verdana is much wider than the others: a little smaller it fits the same places.
+    return (font == "Verdana" ? "@font-face{font-family:\"Verdana here\";src:local(\"Verdana\");font-weight:400;size-adjust:91%}@font-face{font-family:\"Verdana here\";src:local(\"Verdana Bold\");font-weight:600 700;size-adjust:91%}" : "")
+      + ":root{--d-code:\"" + (font == "Verdana" ? "Verdana here" : font) + "\",\"Cascadia Code\",Consolas,\"Segoe UI Symbol\",monospace !important}";
+  }
+  static object Themes() { return new[] { new { id = "@descent/theme", sharedStyles = File.ReadAllText(Path.Combine(Shared, Mode() + ".css")) + File.ReadAllText(Path.Combine(Shared, "base.css")) + Letters() } }; }
   static List<Mon> Screens() {
     var l = new List<Mon>();
     EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, a, b, c) => { var i = new MI(); i.cb = Marshal.SizeOf(i); uint x, y; if (GetMonitorInfo(m, ref i)) { GetDpiForMonitor(m, 0, out x, out y); l.Add(new Mon { All = Rectangle.FromLTRB(i.all.l, i.all.t, i.all.r, i.all.b), Id = i.name.TrimStart('\\', '.'), Left = i.work.l, Top = i.work.t, Right = i.work.r, Bottom = i.work.b, Scale = x / 96.0 }); } return true; }, IntPtr.Zero);
@@ -65,10 +72,10 @@ static class Program {
   static object Out(Mon m) { return new { id = m.Id, scaleFactor = m.Scale, rect = new { left = m.Left, top = m.Top, right = m.Right, bottom = m.Bottom } }; }
   static void Page() {
     Directory.CreateDirectory(Keep); var v = DateTime.UtcNow.Ticks;
-    File.WriteAllText(Path.Combine(Keep, "bar.html"), "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"https://extra.example/bar.css?" + v + "\"></head><body><script type=\"module\" src=\"https://extra.example/bar.js?" + v + "\"></script></body></html>", new UTF8Encoding(false));
+    File.WriteAllText(Path.Combine(Keep, "bar.html"), "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"https://extra.example/bar/bar.css?" + v + "\"></head><body><script type=\"module\" src=\"https://extra.example/bar/bar.js?" + v + "\"></script></body></html>", new UTF8Encoding(false));
     File.WriteAllText(Path.Combine(Keep, "index.js"), Regex.Replace(File.ReadAllText(Path.Combine(Widget, "index.js")), "(?m)^const town = .*$", m => Town()), new UTF8Encoding(false));
-    File.WriteAllText(Path.Combine(Keep, "desktop.html"), "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"https://widget.example/index.css?" + v + "\"><link rel=\"stylesheet\" href=\"https://extra.example/extra.css?" + v + "\"></head><body>"
-      + File.ReadAllText(Path.Combine(Widget, "index.html")) + "<script type=\"module\" src=\"https://pages.example/index.js?" + v + "\"></script><script type=\"module\" src=\"https://extra.example/extra.js?" + v + "\"></script></body></html>", new UTF8Encoding(false));
+    File.WriteAllText(Path.Combine(Keep, "desktop.html"), "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"https://widget.example/index.css?" + v + "\"><link rel=\"stylesheet\" href=\"https://extra.example/desktop/extra.css?" + v + "\"></head><body>"
+      + File.ReadAllText(Path.Combine(Widget, "index.html")) + "<script type=\"module\" src=\"https://pages.example/index.js?" + v + "\"></script><script type=\"module\" src=\"https://extra.example/desktop/extra.js?" + v + "\"></script></body></html>", new UTF8Encoding(false));
   }
 
   // What the page may ask for. Programs: only the addresses of Claude and the notes tool of this folder.
@@ -94,7 +101,7 @@ static class Program {
       case "run": {
         string exe = (string)a["program"], args = (string)a["args"];
         if (exe == "explorer.exe" && Regex.IsMatch(args, "^\"claude://code/[A-Za-z0-9_?=&%.~!*'()-]*\"$")) using (Process.Start(exe, args)) { }
-        else if (string.Equals(Path.GetFullPath(exe), Path.Combine(Root, @"tools\panel\theme-panel.exe"), StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(args, "^--note [A-Za-z0-9-]{1,64}$")) using (Process.Start(exe, args)) { }
+        else if (string.Equals(Path.GetFullPath(exe), Path.Combine(Root, @"programs\panel\theme-panel.exe"), StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(args, "^--note [A-Za-z0-9-]{1,64}$")) using (Process.Start(exe, args)) { }
         else throw new InvalidOperationException("not allowed");
         return null; }
       default: return null; // status, show: nothing to do here
@@ -145,7 +152,7 @@ static class Program {
     Rings.Show();
     var now = DateTime.UtcNow; TrayPlace.Look(Note); Push();
     if (FindWindow("SmoothShell", null) != IntPtr.Zero) smooth = now; else if ((now - smooth).TotalSeconds > 20) { Application.Exit(); return; } // an update of the dock takes a second or two
-    var m = Mode(); if (m != mode) { mode = m; var t = Themes(); foreach (var p in open) Tell(p, "themes", t); }
+    string m = Mode(), f = Font(); if (m != mode || f != font) { mode = m; font = f; var t = Themes(); foreach (var p in open) Tell(p, "themes", t); }
     var all = Screens(); var key = string.Join("|", all.Select(x => x.Key)); if (key != seen) { seen = key; changed = now; }
     var old = string.Join("|", open.Where(x => !(x is TopBar)).Select(x => x.On.Key));
     if (all.Count == 0 || (key == old && !again) || (now - changed).TotalSeconds < 2) return;

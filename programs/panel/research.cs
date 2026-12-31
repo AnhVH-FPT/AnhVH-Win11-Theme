@@ -3,6 +3,7 @@
 //   finished studies   the projects whose widget_status.json has "closed" (true, or the day), and what stands in finished-studies.json (in the folder of the theme) by hand,
 //                      for studies that have no such records: [{"name", "closed": "2026-12-29", "goal", "results": [{"date", "text", "ok"}], "path", "session"}]
 //   result, next step, open decisions   logs\system\widget_status.json, which Claude writes at the end of a session (rule in the project's CLAUDE.md)
+//   code at work       running.cs
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -34,12 +35,12 @@ static class Research {
   // Decisions of the roadmap that are taken: "- [D6, ..., "Taken by ..."]"; the open ones end in "Open".
   static HashSet<string> Taken(string path) { return new HashSet<string>(Regex.Matches(Text(path), "^\\s+- \\[(D\\d+), .*\"([^\"]*)\"\\]\\s*$", RegexOptions.Multiline).Cast<Match>().Where(m => m.Groups[2].Value != "Open").Select(m => m.Groups[1].Value)); }
 
-  static object Get(object o, string k) { var d = o as Dictionary<string, object>; object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
-  static string Str(object o, string k) { var v = Get(o, k); if (v == null || v is object[] || v is Dictionary<string, object>) return null; var s = Regex.Replace(Convert.ToString(v, CultureInfo.InvariantCulture), @"\s+", " ").Trim(); return s.Length > 300 ? s.Substring(0, 300) : s; }
-  static IEnumerable<object> Many(object o) { return o as object[] ?? new object[0]; }
+  public static object Get(object o, string k) { var d = o as Dictionary<string, object>; object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
+  public static string Str(object o, string k) { var v = Get(o, k); if (v == null || v is object[] || v is Dictionary<string, object>) return null; var s = Regex.Replace(Convert.ToString(v, CultureInfo.InvariantCulture), @"\s+", " ").Trim(); return s.Length > 300 ? s.Substring(0, 300) : s; }
+  public static IEnumerable<object> Many(object o) { return o as object[] ?? new object[0]; }
   static long When(string s) { DateTimeOffset t; return s != null && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out t) ? t.ToUnixTimeMilliseconds() : 0; }
 
-  static object One(string dir, Desk newest, string doing) {
+  static object One(string dir, Desk newest, string doing, List<string> logs) {
     var road = Of(Path.Combine(dir, @"configs\research\phases.yaml"), Roadmap); if (road == null || road.Count == 0) return null;
     var state = Of(Path.Combine(dir, @"logs\system\checklist_state.json"), Program.Parse); var says = Of(Path.Combine(dir, @"logs\system\widget_status.json"), Program.Parse);
     if (Closed(says)) return null; // listed among the finished ones
@@ -62,7 +63,7 @@ static class Research {
       late = at != 0 && newest.At - at > 3 * 60000, doing, touched = (long)newest.At,
       phase = new { id = now.Id, name = name ?? now.Name, done = list.Count(t => t.status == "DONE"), all = list.Count },
       phases = road.Select(p => new { id = p.Id, name = p.Name, state = p == now ? "now" : !passed(p) ? "" : Str(Get(marks, p.Id.ToString()), "outcome") == "AS EXPECTED" ? "ok" : "less" }).ToList(),
-      tasks = list, results, next = Str(says, "next") ?? (todo == null ? null : todo.id + ": " + todo.text), prompt = Str(says, "next_prompt"), waiting, deadline = Str(says, "deadline"), says = says == null || newest.At - at > 3 * 60000 ? newest.Says : null };
+      runs = Runs.In(dir, says, logs), tasks = list, results, next = Str(says, "next") ?? (todo == null ? null : todo.id + ": " + todo.text), prompt = Str(says, "next_prompt"), waiting, deadline = Str(says, "deadline"), says = says == null || newest.At - at > 3 * 60000 ? newest.Says : null };
   }
   static bool Closed(object says) { var c = Get(says, "closed"); return Equals(c, true) || (c is string && When((string)c) != 0); }
   static List<object> Results(object says) { return Many(Get(says, "results")).Select(r => new { date = Str(r, "date"), text = Str(r, "text") ?? "", ok = !Equals(Get(r, "ok"), false), source = Str(r, "source") }).Where(r => r.text != "").Take(3).Cast<object>().ToList(); }
@@ -88,7 +89,7 @@ static class Research {
   }
   public static string Figures(IEnumerable<Desk> desk) {
     var all = desk.Where(k => !string.IsNullOrEmpty(k.Folder) && k.Id != null).GroupBy(k => k.Folder.TrimEnd('\\'), StringComparer.OrdinalIgnoreCase)
-      .Select(g => new { dir = g.Key, doing = g.Where(k => Program.Live.ContainsKey(k.Id)).Select(k => Program.Live[k.Id]).FirstOrDefault(), newest = g.OrderBy(k => k.Archived).ThenByDescending(k => k.At).First() }).OrderByDescending(x => x.newest.At).Select(x => One(x.dir, x.newest, x.doing)).Where(x => x != null).Take(6).ToList();
+      .Select(g => new { dir = g.Key, doing = g.Where(k => Program.Live.ContainsKey(k.Id)).Select(k => Program.Live[k.Id]).FirstOrDefault(), newest = g.OrderBy(k => k.Archived).ThenByDescending(k => k.At).First(), logs = g.OrderByDescending(k => k.At).Take(3).Select(k => Program.LogOf(k.Cli)).Where(l => l != null).ToList() }).OrderByDescending(x => x.newest.At).Select(x => One(x.dir, x.newest, x.doing, x.logs)).Where(x => x != null).Take(6).ToList();
     var known = desk.Where(k => !string.IsNullOrEmpty(k.Folder) && k.Id != null).GroupBy(k => k.Folder.TrimEnd('\\'), StringComparer.OrdinalIgnoreCase).Select(g => new KeyValuePair<string, string>(g.Key, g.OrderBy(k => k.Archived).ThenByDescending(k => k.At).First().Id)).ToList();
     return Program.Json.Serialize(new { version = 1, projects = all, done = Done(known) });
   }

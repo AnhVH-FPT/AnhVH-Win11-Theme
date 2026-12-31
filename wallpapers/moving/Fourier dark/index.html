@@ -405,9 +405,10 @@ function diffusion(W,H,th){
   }}
 
 // 12. A convolutional network reads a handwritten digit, step by step: pixels, edges, curves, digit. Every map is really computed. The
-// likeness to ten model digits, taken from the last maps, gives the chances at the end. A round takes T seconds, times SLOW: a bigger SLOW is calmer.
+// likeness to ten model digits, taken from the last maps, gives the chances at the end. A round runs from second FROM to second T, times SLOW: a bigger SLOW is calmer.
+// The change to the next digit is quick: the answer stays about two seconds after the last step, .8 fade it, and .8 bring the next picture.
 function convolution(W,H,th){
-  const SLOW=1.5,T=62,I=22,A=I-2,B=A/2,C=B-2,D=C/2,NK=4,NF=6,cy=612;
+  const SLOW=1.5,FROM=2,T=54,I=22,A=I-2,B=A/2,C=B-2,D=C/2,NK=4,NF=6,cy=612;
   // In the middle of the screen; where the panels on the right (488 points with their margin, see descent-tray) would come too near the last layers, in the middle of what they leave free;
   // with room enough, in the middle between the desktop icons on the left (330) and the panels.
   const free=W-488*H/innerHeight,full=W/1920*.95,aside=W/2+540*full+24>free,k=aside?Math.min(full,(free-90)/1094):full,mid=aside?(free-1090*k>390?(330+free)/2:free/2):W/2;
@@ -428,12 +429,12 @@ function convolution(W,H,th){
   const card=(g,x,y,s,c,a)=>{g.fillStyle=th.dark?rgba(th.bg[0].map((v,i)=>mix(v,c[i],.09)),.92):rgba([255,255,255],.74);g.strokeStyle=rgba(lift(th,c,.1),(th.dark?.55:.7)*a);g.lineWidth=1.3;g.beginPath();g.roundRect(x-s/2-4,y-s/2-4,s+8,s+8,6);g.fill();g.stroke()};
   const BIN=7,map=(g,m,n,x,y,s,c,go,a)=>{const z=s/n,bins=Array.from({length:BIN},()=>[]);for(let i=0;i<n*n;i++){if(m[i]<.06||i>=go)continue;bins[Math.min(BIN-1,m[i]*BIN|0)].push(i)}bins.forEach((b,q)=>{if(!b.length)return;g.fillStyle=rgba(lift(th,c,.05*q),(.12+.88*(q+.5)/BIN)*a);g.beginPath();for(const i of b)g.rect(x-s/2+(i%n)*z+.4,y-s/2+(i/n|0)*z+.4,z-.8,z-.8);g.fill()})};
   const curve=(g,x0,y0,x1,y1)=>{const d=(x1-x0)*.5;g.moveTo(x0,y0);g.bezierCurveTo(x0+d,y0,x1-d,y1,x1,y1)};
-  const ST=[[534,'input','22×22'],[790,'conv 3×3','4 × 20×20'],[932,'pool','4 × 10×10'],[1066,'conv 3×3','6 × 8×8'],[1170,'pool','6 × 4×4'],[1244,'flatten','96'],[1318,'dense','12'],[1420,'softmax','10']],GROUP=[[534,'điểm ảnh'],[861,'cạnh, nét thẳng'],[1118,'góc, nét cong'],[1420,'chữ số']];
+  const ST=[[534,'input','22×22'],[790,'conv 3×3','4 × 20×20'],[932,'pool','4 × 10×10'],[1066,'conv 3×3','6 × 8×8'],[1170,'pool','6 × 4×4'],[1244,'flatten','96'],[1318,'dense','12'],[1420,'softmax','10']],GROUP=[[534,'Điểm ảnh'],[861,'Cạnh, nét thẳng'],[1118,'Góc, nét cong'],[1420,'Chữ số']];
   // when each step begins and how long it takes
-  const S={im:[.5,2],a:[3,20],b:[23.5,5],c:[29,9],d:[38.5,3.5],flat:[42.3,3],hid:[45.3,2.6],out:[48,3]};
+  const S={im:[FROM,.8],a:[3,20],b:[23.5,5],c:[29,9],d:[38.5,3.5],flat:[42.3,3],hid:[45.3,2.6],out:[48,3]};
   return (g,t)=>{
     base(g);g.save();g.translate(mid,H/2);g.scale(k,k);g.translate(-981,-620); /* 981,620: the middle of the drawing */g.lineCap=g.lineJoin='round';
-    t/=SLOW;const n=Math.floor(t/T),u=t-n*T,R=look(n),out=1-ss(T-3.5,T-.8,u),at=q=>clamp((u-S[q][0])/S[q][1]),done=q=>u>S[q][0]+S[q][1],on=q=>u>=S[q][0]&&!done(q),see=ss(0,1,at('im'))*out;
+    t/=SLOW;const n=Math.max(0,Math.floor((t-FROM)/(T-FROM))),u=t-n*(T-FROM),R=look(n),out=1-ss(T-.8,T,u),at=q=>clamp((u-S[q][0])/S[q][1]),done=q=>u>S[q][0]+S[q][1],on=q=>u>=S[q][0]&&!done(q),see=ss(0,1,at('im'))*out;
     // the wiring, always there
     const wire=(c,a,w,f)=>{g.strokeStyle=rgba(c,a);g.lineWidth=w;g.beginPath();f();g.stroke()},dim=th.dark?.20:.30;
     const im=X.im,ax=X.a,bx=X.b,cx=X.c,dx=X.d,KX=684;

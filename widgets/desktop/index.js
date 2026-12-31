@@ -26,7 +26,7 @@ async function place() {
       again = false;
       const m = monitors.find((x) => x.id === monitorId);
       if (!m) return;
-      const s = m.scaleFactor, wide = 480; // as the island of the bar at the top (widgets/bar.css); the CNN wallpaper keeps clear of it (wallpapers/src/scenes.js)
+      const s = m.scaleFactor, wide = 480; // as the island of the bar at the top (widgets/bar/bar.css); the CNN wallpaper keeps clear of it (wallpapers/src/scenes.js)
       document.documentElement.style.setProperty("--wide", wide + "px");
       const n = tray.children.length, room = Math.floor((wide - 12) / 21);
       tray.style.setProperty("--cols", n <= room ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / room)));
@@ -145,16 +145,19 @@ function hours() {
   for (let i = 1; i < temps.length; i++) { const m = (x(i - 1) + x(i)) / 2; path += `C${m} ${y(temps[i - 1])} ${m} ${y(temps[i])} ${x(i)} ${y(temps[i])}`; }
   const base = h - 16, step = (w - 28) / (temps.length - 1);
   rain.forEach((p, i) => { if (p > 5) bars += `<rect class="rain" x="${x(i) - step * .35}" y="${base - 34 * p / 100}" width="${step * .7}" height="${34 * p / 100}" rx="2"/>`; });
-  for (let i = 0; i < temps.length; i += 4) marks += `<text class="deg" x="${x(i)}" y="${y(temps[i]) - 9}">${deg(temps[i])}</text><text x="${x(i)}" y="${h - 2}">${i ? sky.hourly.time[from + i].slice(11, 13) + "h" : "giờ"}</text>`;
+  for (let i = 0; i < temps.length; i += 4) marks += `<text class="deg" x="${x(i)}" y="${y(temps[i]) - 9}">${deg(temps[i])}</text><text x="${x(i)}" y="${h - 2}">${i ? sky.hourly.time[from + i].slice(11, 13) + "h" : "Lúc này"}</text>`;
   box.setAttribute("viewBox", `0 0 ${w} ${h}`);
   box.innerHTML = `<defs><linearGradient id="run" gradientUnits="userSpaceOnUse" x1="0" x2="${w}"><stop stop-color="var(--d-violet,#a78bfa)"/><stop offset=".5" stop-color="var(--d-blue,#7aa2ff)"/><stop offset="1" stop-color="var(--d-teal,#5eead4)"/></linearGradient></defs>
     ${bars}<path d="${path}" fill="none" stroke="url(#run)" stroke-width="2.200" stroke-linecap="round"/>${marks}
     <circle cx="${x(0)}" cy="${y(temps[0])}" r="7" fill="var(--d-violet,#a78bfa)" opacity=".35"/><circle cx="${x(0)}" cy="${y(temps[0])}" r="3.600" fill="var(--color-gray-900,#fff)"/>`;
 }
 
-// --- claude code. tools\\panel lists the sessions of Claude Desktop in a file; names in it are other people's text: never as HTML.
+// --- claude code. programs\\panel lists the sessions of Claude Desktop in a file; names in it are other people's text: never as HTML.
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? "vừa xong" : m < 60 ? m + " phút" : m < 1440 ? Math.floor(m / 60) + " giờ" : Math.floor(m / 1440) + " ngày"; };
+// Labels, headings and what stands alone begin with a capital; what goes on after a dot or a number does not.
+// A word with a capital further on, such as mAP, stays as it is.
+const cap = (s) => /^\p{Ll}+\p{Lu}/u.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1);
 const folder = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.500a1.500 1.500 0 0 1 1.500-1.500H9l2.500 3h8A1.500 1.500 0 0 1 21 9.500v8a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500Z"/></svg>';
 const openFolder = (path) => call("open_file", { path }).catch((e) => console.error("claude: folder", e));
 // Claude Desktop answers to these addresses: the session itself, or a new one in the folder.
@@ -204,7 +207,7 @@ function sessions(f) {
   drawn = key;
   $(".c-list").replaceChildren(...f.sessions.map((s) => {
     const row = el("div", "c-row"), main = el("button"), dir = el("button");
-    main.append(mark(s), el("span", "name", s.title), progress(s), el("small", s.state, s.state === "busy" ? "đang làm" : s.state === "asks" ? "chờ bạn" : s.state === "yours" ? "lượt bạn" : ago(s.at)));
+    main.append(mark(s), el("span", "name", s.title), progress(s), el("small", s.state, s.state === "busy" ? "Đang làm" : s.state === "asks" ? "Chờ bạn" : s.state === "yours" ? "Lượt bạn" : cap(ago(s.at))));
     main.title = s.title + "\n" + marks[stage(s)][0] + (s.step ? ": " + s.step : s.says ? "\n" + s.says : "") + "\n" + (s.path || "") + "\nBấm để mở trong Claude"; main.onclick = () => openDesktop(s);
     dir.innerHTML = folder; dir.title = "Mở thư mục " + s.path; dir.setAttribute("aria-label", dir.title); dir.onclick = () => s.path && openFolder(s.path);
     row.append(main, dir); return row;
@@ -228,35 +231,58 @@ const line = (cls, sign, label, text, title) => {
 const waits = (p) => p.waiting.length ? `${p.waiting[0].id}: ${p.waiting[0].text}` : "";
 const daysTo = (d) => { const t = Date.parse(d + "T23:59:59"); return isNaN(t) ? null : Math.floor((t - Date.now()) / 86400000); };
 const due = (p) => { const n = p.deadline ? daysTo(p.deadline) : null; return n === null ? "" : n < 0 ? "quá hạn" : n === 0 ? "hạn hôm nay" : `còn ${n} ngày`; };
+// How long code has been running: to the minute, from a day on to the hour.
+const lasts = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? `${d} ngày${h % 24 ? ` ${h % 24} giờ` : ""}` : h ? `${h} giờ${m % 60 ? ` ${m % 60} phút` : ""}` : m ? `${m} phút` : "Vừa bắt đầu"; };
+// How far the running code is: the first open task with "a/b" in its note, such as "M02 vòng 31/50". The project writes it (widget_status.json).
+function steps(p) {
+  if (!p.runs?.length) return null;
+  for (const t of p.tasks) { const m = t.status !== "DONE" && /(\d+)\s*\/\s*(\d+)/.exec(t.note || ""); if (m && +m[2] > 0 && +m[1] <= +m[2]) return { whole: m[1] / m[2], text: t.note, task: t.id + ": " + t.text }; }
+  return null;
+}
+function gauge(p) {
+  const s = steps(p); if (!s) return null;
+  const n = Math.floor(s.whole * 100), box = el("div", "r-gauge"), bar = el("span", "g-bar"), fill = el("u");
+  bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuenow", n); bar.setAttribute("aria-valuemin", 0); bar.setAttribute("aria-valuemax", 100); bar.setAttribute("aria-label", s.text);
+  fill.style.width = s.whole * 100 + "%"; bar.append(fill); box.append(bar, el("b", "", n + "%"), el("span", "g-text", s.text)); box.title = s.task + "\n" + s.text; return box;
+}
+const command = (r) => r.what + (r.more ? " " + r.more : "") + "\nBắt đầu lúc " + new Date(r.since).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 async function research() {
   try {
     const f = await data("research.json");
     if (!f || f.version !== 1) return;
-    const key = JSON.stringify(f.done || []) + JSON.stringify(f.projects.map((p) => [{ ...p, touched: 0 }, ago(p.at), ago(p.touched), due(p)]));
+    const key = JSON.stringify(f.done || []) + JSON.stringify(f.projects.map((p) => [{ ...p, touched: 0 }, ago(p.at), ago(p.touched), due(p), (p.runs || []).map((r) => lasts(r.since))]));
     if (key === studyKey || Date.now() - pressed < 1500) return;
-    studyKey = key; studies = f.projects; over = f.done || [];
+    studyKey = key; studies = [...f.projects].sort((a, b) => !!b.runs?.length - !!a.runs?.length); over = f.done || [];
     const n = studies.filter((p) => p.waiting.length).length;
     $(".r-head span").textContent = n ? `${n} dự án chờ bạn` : ""; $(".r-head span").className = n ? "yours" : "";
     $(".r-list").replaceChildren(...studies.slice(0, 2).map((p) => {
       const b = el("button", "r-one"), top = el("div", "r-top"), bar = el("div", "r-bar");
-      const live = p.doing !== null && p.doing !== undefined, when = el("span", live ? "busy" : "", live ? "đang làm" : ago(p.late ? p.touched : p.at)), side = el("span", "r-side", `P${p.phase.id} ${p.phase.name} · ${p.phase.done}/${p.phase.all} · `);
+      const live = p.doing !== null && p.doing !== undefined, when = el("span", live ? "busy" : "", live ? "đang làm" : ago(p.late ? p.touched : p.at)), side = el("span", "r-side", `P${p.phase.id} ${cap(p.phase.name)} · ${p.phase.done}/${p.phase.all} · `);
       side.append(when); if (due(p)) side.append(el("span", "yours", " · " + due(p)));
       top.append(el("b", "", p.name), side);
       bar.append(...p.phases.map((x) => { const u = el("u", x.state); if (x.state === "now") u.style.setProperty("--v", (p.phase.all ? p.phase.done / p.phase.all * 100 : 0) + "%"); return u; }));
       b.append(top, bar);
+      const runs = p.runs || [];
+      // Two of them in the card, with what they are for; the rest and the full commands are in the details.
+      runs.slice(0, 2).forEach((r, i) => {
+        b.append(line("runs", "▶", "Đang chạy", `${lasts(r.since)} · ${r.what}${i === 1 && runs.length > 2 ? ` · +${runs.length - 2}` : ""}`, command(r)));
+        if (i === 0) { const g = gauge(p); if (g) b.append(g); }
+        if (r.aim) b.append(line("why", "", "Mục đích", cap(r.aim)));
+        if (r.gives) b.append(line("why", "", "Thu được", cap(r.gives)));
+      });
       const res = p.results[0];
-      if (live) b.append(line("next", "▸", "đang làm", p.doing || "Claude đang trả lời…"));
-      else if (p.late && p.says) b.append(line("full", "●", "mới nhất", p.says, p.says + "\n(Câu tóm tắt của phiên Claude gần nhất, mới hơn bản tóm tắt của dự án)"));
-      if (res) b.append(line(res.ok ? "full" : "less", res.ok ? "✓" : "!", "kết quả", res.text, res.text + (res.source ? "\nNguồn: " + res.source : "")));
-      else if (p.says && !live && !p.late) b.append(line("full", "✓", "gần nhất", p.says));
-      if (p.next) b.append(line("next", "→", "tiếp theo", p.next));
-      if (p.waiting.length) b.append(line("yours", "?", "chờ bạn", waits(p) + (p.waiting.length > 1 ? ` · +${p.waiting.length - 1}` : ""), p.waiting.map((w) => w.id + ": " + w.text).join("\n")));
+      if (live) b.append(line("next", "▸", "Đang làm", p.doing || "Claude đang trả lời…"));
+      else if (p.late && p.says) b.append(line("full", "●", "Mới nhất", p.says, p.says + "\n(Câu tóm tắt của phiên Claude gần nhất, mới hơn bản tóm tắt của dự án)"));
+      if (res) b.append(line(res.ok ? "full" : "less", res.ok ? "✓" : "!", "Kết quả", res.text, res.text + (res.source ? "\nNguồn: " + res.source : "")));
+      else if (p.says && !live && !p.late) b.append(line("full", "✓", "Gần nhất", p.says));
+      if (p.next) b.append(line("next", "→", "Tiếp theo", p.next));
+      if (p.waiting.length) b.append(line("yours", "?", "Chờ bạn", waits(p) + (p.waiting.length > 1 ? ` · +${p.waiting.length - 1}` : ""), p.waiting.map((w) => w.id + ": " + w.text).join("\n")));
       b.setAttribute("aria-expanded", String(openPath === p.path));
       b.onclick = () => openStudy(p.path);
       return b;
     }));
-    const head = el("div", "r-over"); head.append(el("span", "", "đã hoàn thành"));
-    if (over.length > 3) { const all = el("button", "r-all", `xem tất cả (${over.length}) ›`); all.title = "Mở danh sách nghiên cứu đã hoàn thành"; all.onclick = () => openStudy(ALL); head.append(all); }
+    const head = el("div", "r-over"); head.append(el("span", "", "Đã hoàn thành"));
+    if (over.length > 3) { const all = el("button", "r-all", `Xem tất cả (${over.length}) ›`); all.title = "Mở danh sách nghiên cứu đã hoàn thành"; all.onclick = () => openStudy(ALL); head.append(all); }
     $(".r-done").replaceChildren(...(over.length ? [head, ...over.slice(0, 3).map((p) => ended(p, false))] : []));
     $(".research").hidden = !studies.length && !over.length; details();
   } catch (e) { console.warn("research:", e.message || e); }
@@ -279,13 +305,13 @@ function details() {
   const show = (parts) => { detail.replaceChildren(...parts); detail.hidden = false; detail.style.top = $(".research").offsetTop + "px"; place(); };
   if (list) {
     const rows = el("div", "d-all"), was = detail.querySelector(".d-all")?.scrollTop || 0; rows.append(...over.map((x) => ended(x, true)));
-    top.append(el("b", "", `nghiên cứu đã hoàn thành (${over.length})`), close); show([top, rows]); rows.scrollTop = was; return;
+    top.append(el("b", "", `Nghiên cứu đã hoàn thành (${over.length})`), close); show([top, rows]); rows.scrollTop = was; return;
   }
   if (end) {
     top.append(el("b", "", end.name), close); const all = [top]; if (end.goal) all.push(el("div", "d-goal", end.goal));
-    if (end.phases.length) { const bar = el("div", "r-bar"); bar.append(...end.phases.map((x) => { const u = el("u", x.state); u.title = `P${x.id} ${x.name}`; return u; })); all.push(bar); }
-    all.push(row("full", "✓", "", "đã hoàn thành" + (end.at ? " ngày " + day(end.at) : ""), end.phases.length ? end.phases.length + " giai đoạn" : ""));
-    if (end.results.length) all.push(el("h4", "", "kết quả chính"));
+    if (end.phases.length) { const bar = el("div", "r-bar"); bar.append(...end.phases.map((x) => { const u = el("u", x.state); u.title = `P${x.id} ${cap(x.name)}`; return u; })); all.push(bar); }
+    all.push(row("full", "✓", "", "Đã hoàn thành" + (end.at ? " ngày " + day(end.at) : ""), end.phases.length ? end.phases.length + " giai đoạn" : ""));
+    if (end.results.length) all.push(el("h4", "", "Kết quả chính"));
     for (const x of end.results) all.push(row(x.ok ? "full" : "less", x.ok ? "✓" : "!", (x.date || "").slice(5).split("-").reverse().join("/"), x.text, "", x.text + (x.source ? "\nNguồn: " + x.source : "")));
     const foot = el("div", "d-foot"), add = (name, act) => { const b = el("button", "", name); b.onclick = act; foot.append(b); };
     if (fromList && over.length > 3) add("‹ Danh sách", () => { openPath = ALL; details(); });
@@ -294,16 +320,21 @@ function details() {
     if (foot.childElementCount) all.push(foot); show(all); return;
   }
   top.append(el("b", "", p.name), close); const all = [top]; if (p.goal) all.push(el("div", "d-goal", p.goal));
+  if (p.runs?.length) { all.push(el("h4", "", `Code đang chạy (${p.runs.length})`)); p.runs.forEach((r, i) => {
+    all.push(row("runs", "▶", "", r.what + (r.more ? " " + r.more : ""), lasts(r.since), command(r)));
+    if (i === 0) { const g = gauge(p); if (g) all.push(g); }
+    if (r.aim) all.push(row("", "", "Mục đích", cap(r.aim))); if (r.gives) all.push(row("", "", "Thu được", cap(r.gives)));
+  }); }
   // What is left of the phase comes first; the finished tasks only as a number.
   const left = p.tasks.filter((t) => t.status !== "DONE"), done = p.tasks.length - left.length;
-  all.push(el("h4", "", `việc của P${p.phase.id}`));
-  if (done) all.push(row("full", "✓", "", left.length ? `${done} việc đã xong` : `cả ${done} việc đã xong, chờ duyệt giai đoạn`, ""));
-  for (const t of left.slice(0, 7)) { const [s, c] = signs[t.status] || (t.note === "đang làm" ? ["▸", "next"] : t.note ? ["◐", "yours"] : ["○", ""]); all.push(row(c, s, t.id, t.text, t.note)); }
-  if (left.length > 7) all.push(row("", "", "", `và ${left.length - 7} việc nữa`, ""));
-  if (p.results.length) all.push(el("h4", "", "kết quả gần đây"));
+  all.push(el("h4", "", `Việc của P${p.phase.id}`));
+  if (done) all.push(row("full", "✓", "", left.length ? `${done} việc đã xong` : `Cả ${done} việc đã xong, chờ duyệt giai đoạn`, ""));
+  for (const t of left.slice(0, 7)) { const [s, c] = signs[t.status] || (t.note === "đang làm" ? ["▸", "next"] : t.note ? ["◐", "yours"] : ["○", ""]); all.push(row(c, s, t.id, t.text, t.note === "đang làm" ? cap(t.note) : t.note)); }
+  if (left.length > 7) all.push(row("", "", "", `Và ${left.length - 7} việc nữa`, ""));
+  if (p.results.length) all.push(el("h4", "", "Kết quả gần đây"));
   for (const x of p.results) all.push(row(x.ok ? "full" : "less", x.ok ? "✓" : "!", (x.date || "").slice(5).split("-").reverse().join("/"), x.text, "", x.text + (x.source ? "\nNguồn: " + x.source : "")));
-  if (p.waiting.length) all.push(el("h4", "", `chờ bạn quyết định (${p.waiting.length})`));
-  for (const w of p.waiting.slice(0, 7)) all.push(row(w.blocks ? "yours" : "", "?", w.id, w.text, w.blocks ? "chặn " + w.blocks : ""));
+  if (p.waiting.length) all.push(el("h4", "", `Chờ bạn quyết định (${p.waiting.length})`));
+  for (const w of p.waiting.slice(0, 7)) all.push(row(w.blocks ? "yours" : "", "?", w.id, cap(w.text), w.blocks ? "Chặn " + w.blocks : ""));
   const foot = el("div", "d-foot"), go = el("button", "d-go", "Chép lệnh"), talk = el("button", "", "Mở phiên"), dir = el("button", "", "Thư mục");
   if (p.prompt) { go.title = "Chép câu lệnh để dán vào Claude:\n" + p.prompt; go.onclick = () => copy(p.prompt, go); foot.append(go); }
   talk.onclick = () => openDesktop({ id: p.session, path: p.path }); dir.onclick = () => openFolder(p.path); foot.append(talk, dir); all.push(foot);
@@ -373,3 +404,4 @@ await listen();
 await place();
 await call("set_current_widget_status", { status: "Ready" });
 await call("plugin:window|show", { label });
+

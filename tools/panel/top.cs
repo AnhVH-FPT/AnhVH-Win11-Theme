@@ -1,5 +1,5 @@
 // The five programs that use most of the processor, memory, graphics card and its memory, for the panels that open from the figures on the bar
-// (seelen\widgets\descent-top). It measures only while such a panel is on the screen. Processes of one program count together.
+// (widgets\bar.js). It measures only while such a panel is on the screen. Processes of one program count together.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -28,9 +28,10 @@ static class Top {
 
   static T Method<T>(IntPtr o, int slot) { return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size), typeof(T)); }
   // The card with the most memory of its own: the one whose figures are on the bar. As its name in the counters.
+  static double cardMemory;
   static string MainCard() {
     var id = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); IntPtr f, c; string best = null; ulong most = 0; if (CreateDXGIFactory1(ref id, out f) != 0) return null;
-    for (uint i = 0; Method<EnumCards>(f, 12)(f, i, out c) == 0; i++) { Card d; if (Method<Describe>(c, 10)(c, out d) == 0 && (best == null || d.Own.ToUInt64() > most)) { most = d.Own.ToUInt64(); best = string.Format("luid_0x{0:x8}_0x{1:x8}", d.High, d.Low); } Marshal.Release(c); }
+    for (uint i = 0; Method<EnumCards>(f, 12)(f, i, out c) == 0; i++) { Card d; if (Method<Describe>(c, 10)(c, out d) == 0 && (best == null || d.Own.ToUInt64() > most)) { cardMemory = most = d.Own.ToUInt64(); best = string.Format("luid_0x{0:x8}_0x{1:x8}", d.High, d.Low); } Marshal.Release(c); }
     Marshal.Release(f); return best;
   }
 
@@ -99,9 +100,62 @@ static class Top {
     return Program.Json.Serialize(new { at = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds, cpu = Five(cpu, b.All, .05), ram = Five(ram, b.All, 1), gpu = Five(gpu, b.All, .05), vram = Five(vram, b.All, 1) });
   }
   public static string Once() { var card = MainCard(); var a = Take(card); Thread.Sleep(700); return Figures(a, Take(card), card); }
-  static bool Open() { return Kinds.Any(k => { var h = FindWindow(null, "Descent: top " + k); return h != IntPtr.Zero && IsWindowVisible(h); }); }
+  static bool Open() {
+    // theme-widgets.exe has no windows for these panels: it touches a file while one is unfolded.
+    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(mark)).TotalSeconds < 4) return true;
+    return Kinds.Any(k => { var h = FindWindow(null, "Descent: top " + k); return h != IntPtr.Zero && IsWindowVisible(h); }); }
+
+  static string mark = "";
+  // The figures of the whole machine, for the bar at the top.
+  [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+  [StructLayout(LayoutKind.Sequential)] struct Memory { public int Size, Load; public ulong All, Free, a, b, c, d, e; }
+  [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory m);
+  // One question for all four; reading whole categories the .NET way costs many times as much.
+  [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern int PdhOpenQuery(string source, IntPtr user, out IntPtr q);
+  [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern int PdhAddEnglishCounter(IntPtr q, string path, IntPtr user, out IntPtr c);
+  [DllImport("pdh.dll")] static extern int PdhCollectQueryData(IntPtr q);
+  [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern int PdhGetRawCounterArray(IntPtr c, ref int size, out int n, IntPtr b);
+  static IntPtr query, engine, memory, reads, writes;
+  static void Ask() {
+    if (query == IntPtr.Zero) { int e = PdhOpenQuery(null, IntPtr.Zero, out query); if (e != 0) throw new InvalidOperationException("pdh " + e.ToString("x")); PdhAddEnglishCounter(query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out engine); PdhAddEnglishCounter(query, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out memory); PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\Disk Read Bytes/sec", IntPtr.Zero, out reads); PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\Disk Write Bytes/sec", IntPtr.Zero, out writes); }
+    PdhCollectQueryData(query);
+  }
+  static List<KeyValuePair<string, long>> Raw(IntPtr c, string card) {
+    var l = new List<KeyValuePair<string, long>>(); int size = 0, n; if (c == IntPtr.Zero) return l; PdhGetRawCounterArray(c, ref size, out n, IntPtr.Zero); if (size == 0) return l; var b = Marshal.AllocHGlobal(size);
+    try { if (PdhGetRawCounterArray(c, ref size, out n, b) == 0) for (int i = 0; i < n; i++) { var name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(b, i * 48)); if (card == null || name.IndexOf(card, StringComparison.OrdinalIgnoreCase) >= 0) l.Add(new KeyValuePair<string, long>(name, Marshal.ReadInt64(b, i * 48 + 24))); } } finally { Marshal.FreeHGlobal(b); }
+    return l;
+  }
+  static long Total(IntPtr c) { var l = Raw(c, null); return l.Count == 0 ? 0 : l[0].Value; }
+  class State { public long Read, Wrote, At, Idle, Busy; public Dictionary<string, long> Gpu = new Dictionary<string, long>(); public Dictionary<string, long[]> Net = new Dictionary<string, long[]>(); }
+  static State Now(string card) {
+    var s = new State(); long k, u; GetSystemTimes(out s.Idle, out k, out u); s.Busy = k + u;
+    Ask(); foreach (var e in Raw(engine, card)) s.Gpu[e.Key] = e.Value; s.Read = Total(reads); s.Wrote = Total(writes);
+    foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) if (n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback) { var i = n.GetIPStatistics(); s.Net[n.Id] = new[] { i.BytesReceived, i.BytesSent }; }
+    s.At = Stopwatch.GetTimestamp(); return s;
+  }
+  public static void Machine(string path, Action<string, string> write, Action<Exception> note) {
+    State last = null; string card = null;
+    while (true) {
+      try {
+        if (!Program.Beside()) { last = null; Thread.Sleep(3000); continue; }
+        if (last == null) { card = MainCard(); last = Now(card); Thread.Sleep(1000); }
+        var s = Now(card); double sec = (s.At - last.At) / (double)Stopwatch.Frequency, down = 0, up = 0, vram = 0;
+        // All programs on one engine add up; the busiest engine counts, as in Task Manager.
+        var engines = new Dictionary<string, double>();
+        foreach (var e in s.Gpu) { long was; int at = e.Key.IndexOf("_luid_"); if (at < 0 || !last.Gpu.TryGetValue(e.Key, out was) || e.Value < was) continue; var k = e.Key.Substring(at); double old; engines.TryGetValue(k, out old); engines[k] = old + (e.Value - was) / 1e5 / sec; }
+        // A VPN sends everything a second time through its own adapter: the busiest one counts.
+        foreach (var n in s.Net) { long[] was; if (!last.Net.TryGetValue(n.Key, out was)) continue; down = Math.Max(down, (n.Value[0] - was[0]) / sec); up = Math.Max(up, (n.Value[1] - was[1]) / sec); }
+        foreach (var e in Raw(memory, card)) vram += e.Value;
+        var m = new Memory(); m.Size = Marshal.SizeOf(m); GlobalMemoryStatusEx(ref m); double busy = s.Busy - last.Busy;
+        write(path, Program.Json.Serialize(new { at = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds, cpu = busy > 0 ? Math.Round(100 * (1 - (s.Idle - last.Idle) / busy), 1) : 0, ram = m.Load,
+          gpu = engines.Count == 0 ? 0 : Math.Round(Math.Min(100, engines.Values.Max()), 1), vram = Math.Round(vram / 1073741824, 2), vramAll = Math.Round(cardMemory / 1073741824), down, up, read = Math.Max(0, (s.Read - last.Read) / sec), write = Math.Max(0, (s.Wrote - last.Wrote) / sec) }));
+        last = s; Thread.Sleep(2000);
+      } catch (Exception x) { note(x); last = null; Thread.Sleep(10000); }
+    }
+  }
 
   public static void Run(string path, Action<string, string> write, Action<Exception> note) {
+    mark = Path.ChangeExtension(path, ".mo");
     Sample last = null; string card = null;
     // The first look at the counters takes Windows some seconds: get it over with before anyone waits for it.
     try { Once(); } catch (Exception x) { note(x); }

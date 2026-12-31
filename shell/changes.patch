@@ -1,0 +1,1656 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 3b4a6fa..034b6f4 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -338,8 +338,9 @@ dependencies = [
+ [[package]]
+ name = "windows-link"
+ version = "0.2.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
++dependencies = [
++ "windows_x86_64_gnu",
++]
+ 
+ [[package]]
+ name = "windows-numerics"
+@@ -378,6 +379,12 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "windows_x86_64_gnu"
++version = "0.53.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9c3842cdd74a865a8066ab39c8a7a473c0778a3f29370b5fd6b4b9aa7df4a499"
++
+ [[package]]
+ name = "winnow"
+ version = "0.7.15"
+diff --git a/Cargo.toml b/Cargo.toml
+index 63485dc..80f1a55 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,7 @@
+ [workspace]
+ resolver = "2"
+ members = ["crates/*"]
++exclude = ["vendor"]
+ 
+ [workspace.package]
+ version = "0.6.0"
+@@ -51,6 +52,10 @@ features = [
+   "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging",
+ ]
+ 
++# Rust alone builds this, without an assembler or MinGW beside it (vendor/windows-link/Cargo.toml).
++[patch.crates-io]
++windows-link = { path = "vendor/windows-link" }
++
+ [profile.release]
+ lto = "fat"
+ codegen-units = 1
+diff --git a/crates/compose/src/glass.rs b/crates/compose/src/glass.rs
+index 7028044..7f45088 100644
+--- a/crates/compose/src/glass.rs
++++ b/crates/compose/src/glass.rs
+@@ -39,13 +39,19 @@ pub enum Backdrop {
+ 
+ pub struct GlassStyle {
+     pub backdrop: Backdrop,
+-    pub shadow: CompositionNineGridBrush,
++    /// `None`: it casts none.
++    pub shadow: Option<CompositionNineGridBrush>,
+     pub shadow_reach: f32,
++    /// Its own opaque colours, top and bottom, in place of the palette's tint over a backdrop.
++    pub paint: Option<(Color, Color)>,
+ }
+ 
+ impl GlassStyle {
+     pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
+         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
++        if strength <= 0.0 {
++            return Ok(GlassStyle { backdrop, shadow: None, shadow_reach: reach, paint: None });
++        }
+         let inset = reach + corner;
+         let n = (inset * 2.0) as u32 + 2;
+         let px = shadow_pixels(n, reach, corner, strength);
+@@ -55,7 +61,7 @@ impl GlassStyle {
+         let nine = gfx.compositor.CreateNineGridBrush()?;
+         nine.SetInsets(inset)?;
+         nine.SetSource(layer.brush())?;
+-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
++        Ok(GlassStyle { backdrop, shadow: Some(nine), shadow_reach: reach, paint: None })
+     }
+ }
+ 
+@@ -203,7 +209,10 @@ impl Glass {
+ 
+     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+         let c = &self.gfx.compositor;
++        // Nothing shows through paint, so the compositor need not blur what is behind it.
++        self.backdrop.SetIsVisible(s.paint.is_none())?;
+         match &s.backdrop {
++            _ if s.paint.is_some() => self.backdrop.SetBrush(None)?,
+             Backdrop::Live => {
+                 if let Ok(behind) = c.CreateHostBackdropBrush() {
+                     // Raw blur washes colours out; put some life back.
+@@ -240,11 +249,12 @@ impl Glass {
+             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+         }
++        let (top, bottom) = s.paint.unwrap_or(p.tint);
+         let tint = c.CreateLinearGradientBrush()?;
+         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
+-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
++        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(top))?)?;
++        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(bottom))?)?;
+         self.tint.SetBrush(&tint)?;
+ 
+         let rim = c.CreateLinearGradientBrush()?;
+@@ -254,7 +264,9 @@ impl Glass {
+         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
+         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+ 
+-        self.shadow.SetBrush(&s.shadow)?;
++        self.shadow.SetIsVisible(s.shadow.is_some())?;
++        let Some(shadow) = &s.shadow else { return Ok(()) };
++        self.shadow.SetBrush(shadow)?;
+         let r = s.shadow_reach;
+         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
+         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+diff --git a/crates/core/src/config.rs b/crates/core/src/config.rs
+index a8e1a50..16a13c1 100644
+--- a/crates/core/src/config.rs
++++ b/crates/core/src/config.rs
+@@ -178,6 +178,12 @@ pub struct Look {
+     pub speed: MotionSpeed,
+     pub marquee: bool,
+     pub album_colour: bool,
++    /// `#rrggbb` for the islands of the bar in dark and light mode; empty leaves them glass like the rest. A colour is
++    /// opaque, so there is nothing to blur behind the bar.
++    pub bar_dark: String,
++    pub bar_light: String,
++    /// Shadows under the bar. Panels and menus always have theirs.
++    pub bar_shadow: bool,
+ }
+ 
+ #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+@@ -316,7 +322,7 @@ impl Default for General {
+             clock: Clock::Auto,
+             week_starts_monday: true,
+             welcomed: false,
+-            updates: true,
++            updates: false,
+         }
+     }
+ }
+@@ -332,6 +338,9 @@ impl Default for Look {
+             speed: MotionSpeed::Normal,
+             marquee: true,
+             album_colour: true,
++            bar_dark: String::new(),
++            bar_light: String::new(),
++            bar_shadow: true,
+         }
+     }
+ }
+@@ -460,6 +469,11 @@ impl Config {
+         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
+             self.look.accent.clear();
+         }
++        for c in [&mut self.look.bar_dark, &mut self.look.bar_light] {
++            if Color::parse(c).is_none() {
++                c.clear();
++            }
++        }
+         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
+         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+     }
+@@ -503,6 +517,13 @@ mod tests {
+         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+     }
+ 
++    #[test]
++    fn a_colour_for_the_bar_is_kept_and_a_typo_leaves_it_glass() {
++        let c = Config::parse("[look]\nbar_dark = \"#1c2143\"\nbar_light = \"blue-ish\"\nbar_shadow = false\n");
++        assert_eq!((c.look.bar_dark.as_str(), c.look.bar_light.as_str(), c.look.bar_shadow), ("#1c2143", "", false));
++        let c = Config::parse("");
++        assert!(c.look.bar_dark.is_empty() && c.look.bar_light.is_empty() && c.look.bar_shadow);
++    }
+     #[test]
+     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
+         let mut c = Config::parse("[bar]\norder = [\"status\", \"pill\", \"apps\"]");
+diff --git a/crates/core/src/lang/cs.txt b/crates/core/src/lang/cs.txt
+index dbdec1d..c96e541 100644
+--- a/crates/core/src/lang/cs.txt
++++ b/crates/core/src/lang/cs.txt
+@@ -98,11 +98,11 @@ Nothing planned = Nic nenaplánováno
+ All day = Celý den
+ Add to today: lunch 13:00 = Přidat na dnešek: oběd 13:00
+ Add to this day: lunch 13:00 = Přidat na tento den: oběd 13:00
+-Smooth is still running = Smooth stále běží
++AnhVH Theme is still running = AnhVH Theme stále běží
+ A shell for Windows 11 = Prostředí pro Windows 11
+-Remove Smooth from this computer? = Odebrat Smooth z tohoto počítače?
++Remove AnhVH Theme from this computer? = Odebrat AnhVH Theme z tohoto počítače?
+ Delete your settings, notes and lists too? = Smazat také vaše nastavení, poznámky a seznamy?
+-Smooth has been removed. = Smooth byl odebrán.
++AnhVH Theme has been removed. = AnhVH Theme byl odebrán.
+ This file cannot be read = Tento soubor nelze přečíst
+ Claude Code was not found on this computer = Claude Code nebyl v tomto počítači nalezen
+ New window = Nové okno
+@@ -261,7 +261,7 @@ Clock = Hodiny
+ Week starts on Monday = Týden začíná v pondělí
+ Start with Windows = Spouštět s Windows
+ Replace the taskbar = Nahradit hlavní panel
+-The Windows taskbar hides while this runs = Hlavní panel Windows se skryje, dokud Smooth běží
++The Windows taskbar hides while this runs = Hlavní panel Windows se skryje, dokud AnhVH Theme běží
+ Keep space for the bar = Vyhradit místo pro lištu
+ Maximised windows end above it = Maximalizovaná okna končí nad ní
+ Step aside for games = Ustoupit hrám
+@@ -368,7 +368,7 @@ Claude Code also tells when limits start over = Claude Code také oznámí, kdy
+ Nothing is read = Nic se nečte
+ What stays here = Co zůstává tady
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Žádný účet ani sledování. Poznámky, schránka a čas u obrazovky leží v jedné složce na tomto počítači a nikam se neposílají.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Přihlašovací kódy se zapomenou, když se Smooth zavře, pokud si některý nepřipneš. Oznámení se čtou jen tehdy, když je potřebuje domovský panel, pilulka nebo přihlašovací kódy.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Přihlašovací kódy se zapomenou, když se AnhVH Theme zavře, pokud si některý nepřipneš. Oznámení se čtou jen tehdy, když je potřebuje domovský panel, pilulka nebo přihlašovací kódy.
+ Remember what I copy = Pamatovat si, co kopíruji
+ Passwords from password managers are always skipped = Hesla ze správců hesel jsou vždy přeskočena
+ What goes online = Co jde na internet
+@@ -489,7 +489,7 @@ From other programs = Z jiných programů
+ This window stays where it is = Toto okno zůstane na svém místě
+ It runs as administrator, so Windows does not let others move it. = Běží jako správce, takže ho Windows ostatním nedovolí přesouvat.
+ New version = Nová verze
+-Update Smooth = Aktualizovat Smooth
++Update AnhVH Theme = Aktualizovat AnhVH Theme
+ Update to {} = Aktualizovat na {}
+ You have {} = Máte {}
+ Looking for a new version… = Hledání nové verze…
+@@ -505,14 +505,14 @@ Look again = Zkontrolovat znovu
+ Look for a new one = Zkontrolovat nyní
+ Look for new versions = Hledat nové verze
+ Asks GitHub a few times a day; nothing is installed by itself = Ptá se GitHubu několikrát denně; nic se samo neinstaluje
+-Smooth {} is here = Je tu Smooth {}
+-Smooth is now {} = Smooth je nyní {}
++AnhVH Theme {} is here = Je tu AnhVH Theme {}
++AnhVH Theme is now {} = AnhVH Theme je nyní {}
+ Click to see what is new = Kliknutím zobrazíte novinky
+-Smooth {} did not start = Smooth {} se nespustil
++AnhVH Theme {} did not start = AnhVH Theme {} se nespustil
+ So this is {} again = Proto znovu běží {}
+ GitHub does not answer = GitHub neodpovídá
+ What arrived is not what was published = Stažený soubor nesouhlasí s publikovaným
+-Smooth cannot change its own file: = Smooth nemůže změnit vlastní soubor:
++AnhVH Theme cannot change its own file: = AnhVH Theme nemůže změnit vlastní soubor:
+ The new version does not start on this computer = Nová verze se na tomto počítači nespustí
+ All = Vše
+ Pictures = Obrázky
+diff --git a/crates/core/src/lang/de.txt b/crates/core/src/lang/de.txt
+index bf964f3..906966a 100644
+--- a/crates/core/src/lang/de.txt
++++ b/crates/core/src/lang/de.txt
+@@ -98,11 +98,11 @@ Nothing planned = Nichts geplant
+ All day = Ganztägig
+ Add to today: lunch 13:00 = Heute hinzufügen: Mittag 13:00
+ Add to this day: lunch 13:00 = Zu diesem Tag hinzufügen: Mittag 13:00
+-Smooth is still running = Smooth läuft noch
++AnhVH Theme is still running = AnhVH Theme läuft noch
+ A shell for Windows 11 = Eine Shell für Windows 11
+-Remove Smooth from this computer? = Smooth von diesem Computer entfernen?
++Remove AnhVH Theme from this computer? = AnhVH Theme von diesem Computer entfernen?
+ Delete your settings, notes and lists too? = Auch Einstellungen, Notizen und Listen löschen?
+-Smooth has been removed. = Smooth wurde entfernt.
++AnhVH Theme has been removed. = AnhVH Theme wurde entfernt.
+ This file cannot be read = Diese Datei kann nicht gelesen werden
+ Claude Code was not found on this computer = Claude Code wurde auf diesem Computer nicht gefunden
+ New window = Neues Fenster
+@@ -368,7 +368,7 @@ Claude Code also tells when limits start over = Claude Code sagt auch, wann Limi
+ Nothing is read = Es wird nichts gelesen
+ What stays here = Was lokal bleibt
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Kein Konto, kein Tracking. Notizen, Zwischenablage und Bildschirmzeit liegen in einem Ordner auf diesem PC und werden nie irgendwohin gesendet.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Anmeldecodes werden vergessen, wenn Smooth beendet wird, außer du heftest einen an. Benachrichtigungen werden nur gelesen, solange Übersicht, Pille oder Anmeldecodes sie brauchen.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Anmeldecodes werden vergessen, wenn AnhVH Theme beendet wird, außer du heftest einen an. Benachrichtigungen werden nur gelesen, solange Übersicht, Pille oder Anmeldecodes sie brauchen.
+ Remember what I copy = Kopiertes merken
+ Passwords from password managers are always skipped = Passwörter aus Passwortmanagern werden stets übersprungen
+ What goes online = Was online geht
+@@ -401,7 +401,7 @@ You can change all of this later in settings. = Alles lässt sich später in den
+ How deep should it go? = Was soll übernommen werden?
+ Everything here can be undone with one click. = Alles lässt sich mit einem Klick rückgängig machen.
+ Windows key and Alt+Tab = Windows-Taste und Alt+Tab
+-Open Start and the window switcher from here = Öffnet Start und Fensterwechsler über Smooth
++Open Start and the window switcher from here = Öffnet Start und Fensterwechsler über AnhVH Theme
+ Be there right after signing in = Direkt nach der Anmeldung bereit
+ in use = aktiv
+ Download = Download
+@@ -489,7 +489,7 @@ From other programs = Von anderen Programmen
+ This window stays where it is = Dieses Fenster bleibt an seinem Platz
+ It runs as administrator, so Windows does not let others move it. = Es läuft als Administrator; Windows verhindert das Verschieben.
+ New version = Neue Version
+-Update Smooth = Smooth aktualisieren
++Update AnhVH Theme = AnhVH Theme aktualisieren
+ Update to {} = Auf {} aktualisieren
+ You have {} = Installiert: {}
+ Looking for a new version… = Suche nach neuer Version…
+@@ -505,14 +505,14 @@ Look again = Erneut prüfen
+ Look for a new one = Jetzt prüfen
+ Look for new versions = Nach Updates suchen
+ Asks GitHub a few times a day; nothing is installed by itself = Fragt GitHub mehrmals täglich; nichts installiert sich von selbst
+-Smooth {} is here = Smooth {} ist verfügbar
+-Smooth is now {} = Smooth ist jetzt {}
++AnhVH Theme {} is here = AnhVH Theme {} ist verfügbar
++AnhVH Theme is now {} = AnhVH Theme ist jetzt {}
+ Click to see what is new = Klicken für Neuigkeiten
+-Smooth {} did not start = Smooth {} konnte nicht gestartet werden
++AnhVH Theme {} did not start = AnhVH Theme {} konnte nicht gestartet werden
+ So this is {} again = Daher wieder {}
+ GitHub does not answer = GitHub antwortet nicht
+ What arrived is not what was published = Die geladene Datei stimmt nicht mit der veröffentlichten überein
+-Smooth cannot change its own file: = Smooth kann seine Datei nicht ändern:
++AnhVH Theme cannot change its own file: = AnhVH Theme kann seine Datei nicht ändern:
+ The new version does not start on this computer = Die neue Version startet auf diesem PC nicht
+ All = Alle
+ Pictures = Bilder
+diff --git a/crates/core/src/lang/es.txt b/crates/core/src/lang/es.txt
+index db0d6ff..381b8d8 100644
+--- a/crates/core/src/lang/es.txt
++++ b/crates/core/src/lang/es.txt
+@@ -100,11 +100,11 @@ Nothing planned = Nada planeado
+ All day = Todo el día
+ Add to today: lunch 13:00 = Añadir a hoy: comida 13:00
+ Add to this day: lunch 13:00 = Añadir a este día: comida 13:00
+-Smooth is still running = Smooth sigue en ejecución
++AnhVH Theme is still running = AnhVH Theme sigue en ejecución
+ A shell for Windows 11 = Un entorno de escritorio para Windows 11
+-Remove Smooth from this computer? = ¿Quitar Smooth de este equipo?
++Remove AnhVH Theme from this computer? = ¿Quitar AnhVH Theme de este equipo?
+ Delete your settings, notes and lists too? = ¿Eliminar también tu configuración, notas y listas?
+-Smooth has been removed. = Smooth se ha eliminado.
++AnhVH Theme has been removed. = AnhVH Theme se ha eliminado.
+ This file cannot be read = No se puede leer este archivo
+ Claude Code was not found on this computer = No se encontró Claude Code en este equipo
+ New window = Nueva ventana
+@@ -370,7 +370,7 @@ Claude Code also tells when limits start over = También indica cuándo se resta
+ Nothing is read = No se lee nada
+ What stays here = Lo que se queda aquí
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = No hay cuenta ni rastreo. Las notas, el portapapeles y el tiempo de pantalla se guardan en una carpeta de este PC y nunca se envían a ninguna parte.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Los códigos de acceso se olvidan al cerrar Smooth, salvo que fijes alguno. Las notificaciones solo se leen mientras las necesiten el panel de inicio, la píldora o los códigos de acceso.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Los códigos de acceso se olvidan al cerrar AnhVH Theme, salvo que fijes alguno. Las notificaciones solo se leen mientras las necesiten el panel de inicio, la píldora o los códigos de acceso.
+ Remember what I copy = Recordar lo que copio
+ Passwords from password managers are always skipped = Las contraseñas de los gestores siempre se omiten
+ What goes online = Qué se conecta a internet
+@@ -491,7 +491,7 @@ From other programs = De otros programas
+ This window stays where it is = Esta ventana se queda donde está
+ It runs as administrator, so Windows does not let others move it. = Se ejecuta como administrador, así que Windows no deja que otros la muevan.
+ New version = Nueva versión
+-Update Smooth = Actualizar Smooth
++Update AnhVH Theme = Actualizar AnhVH Theme
+ Update to {} = Actualizar a {}
+ You have {} = Tienes {}
+ Looking for a new version… = Buscando una nueva versión…
+@@ -507,14 +507,14 @@ Look again = Comprobar de nuevo
+ Look for a new one = Buscar una nueva ahora
+ Look for new versions = Buscar nuevas versiones
+ Asks GitHub a few times a day; nothing is installed by itself = Pregunta a GitHub unas veces al día; nada se instala solo
+-Smooth {} is here = Ya está Smooth {}
+-Smooth is now {} = Smooth ahora es {}
++AnhVH Theme {} is here = Ya está AnhVH Theme {}
++AnhVH Theme is now {} = AnhVH Theme ahora es {}
+ Click to see what is new = Haz clic para ver qué hay de nuevo
+-Smooth {} did not start = Smooth {} no se inició
++AnhVH Theme {} did not start = AnhVH Theme {} no se inició
+ So this is {} again = Así que otra vez es {}
+ GitHub does not answer = GitHub no responde
+ What arrived is not what was published = Lo descargado no coincide con lo publicado
+-Smooth cannot change its own file: = Smooth no puede cambiar su propio archivo:
++AnhVH Theme cannot change its own file: = AnhVH Theme no puede cambiar su propio archivo:
+ The new version does not start on this computer = La nueva versión no se inicia en este equipo
+ All = Todo
+ Pictures = Imágenes
+diff --git a/crates/core/src/lang/fr.txt b/crates/core/src/lang/fr.txt
+index d7524bc..e2710df 100644
+--- a/crates/core/src/lang/fr.txt
++++ b/crates/core/src/lang/fr.txt
+@@ -98,11 +98,11 @@ Nothing planned = Rien de prévu
+ All day = Toute la journée
+ Add to today: lunch 13:00 = Ajouter à aujourd'hui : déjeuner 13h
+ Add to this day: lunch 13:00 = Ajouter à ce jour : déjeuner 13h
+-Smooth is still running = Smooth est encore en cours d'exécution
++AnhVH Theme is still running = AnhVH Theme est encore en cours d'exécution
+ A shell for Windows 11 = Une interface pour Windows 11
+-Remove Smooth from this computer? = Supprimer Smooth de cet ordinateur ?
++Remove AnhVH Theme from this computer? = Supprimer AnhVH Theme de cet ordinateur ?
+ Delete your settings, notes and lists too? = Supprimer aussi vos paramètres, notes et listes ?
+-Smooth has been removed. = Smooth a été supprimé.
++AnhVH Theme has been removed. = AnhVH Theme a été supprimé.
+ This file cannot be read = Impossible de lire ce fichier
+ Claude Code was not found on this computer = Claude Code est introuvable sur cet ordinateur
+ New window = Nouvelle fenêtre
+@@ -261,7 +261,7 @@ Clock = Horloge
+ Week starts on Monday = La semaine commence le lundi
+ Start with Windows = Lancer avec Windows
+ Replace the taskbar = Remplacer la barre des tâches
+-The Windows taskbar hides while this runs = Masque la barre Windows tant que Smooth tourne
++The Windows taskbar hides while this runs = Masque la barre Windows tant que AnhVH Theme tourne
+ Keep space for the bar = Réserver la place de la barre
+ Maximised windows end above it = Les fenêtres maximisées s'arrêtent juste au-dessus
+ Step aside for games = S'effacer pour les jeux
+@@ -368,7 +368,7 @@ Claude Code also tells when limits start over = Indique aussi quand les limites
+ Nothing is read = Rien n'est lu
+ What stays here = Ce qui reste ici
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Ni compte ni suivi. Les notes, le presse-papiers et le temps d'écran restent dans un seul dossier sur ce PC et ne sont jamais envoyés.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Les codes de connexion sont oubliés à la fermeture de Smooth, sauf si vous en épinglez un. Les notifications ne sont lues que lorsque l'accueil, la pilule ou les codes de connexion en ont besoin.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Les codes de connexion sont oubliés à la fermeture de AnhVH Theme, sauf si vous en épinglez un. Les notifications ne sont lues que lorsque l'accueil, la pilule ou les codes de connexion en ont besoin.
+ Remember what I copy = Mémoriser ce que je copie
+ Passwords from password managers are always skipped = Les mots de passe des gestionnaires sont toujours ignorés
+ What goes online = Ce qui accède au réseau
+@@ -401,7 +401,7 @@ You can change all of this later in settings. = Vous pourrez tout modifier plus
+ How deep should it go? = Quel niveau d'intégration ?
+ Everything here can be undone with one click. = Tout est réversible en un clic.
+ Windows key and Alt+Tab = Touche Windows et Alt+Tab
+-Open Start and the window switcher from here = Ouvre Démarrer et le sélecteur de fenêtres de Smooth
++Open Start and the window switcher from here = Ouvre Démarrer et le sélecteur de fenêtres de AnhVH Theme
+ Be there right after signing in = Prêt dès l'ouverture de session
+ in use = utilisés
+ Download = Téléchargement
+@@ -489,7 +489,7 @@ From other programs = D'autres programmes
+ This window stays where it is = Cette fenêtre reste en place
+ It runs as administrator, so Windows does not let others move it. = Elle s'exécute en administrateur, Windows interdit donc de la déplacer.
+ New version = Nouvelle version
+-Update Smooth = Mettre à jour Smooth
++Update AnhVH Theme = Mettre à jour AnhVH Theme
+ Update to {} = Mettre à jour vers {}
+ You have {} = Version actuelle : {}
+ Looking for a new version… = Recherche de mise à jour…
+@@ -505,14 +505,14 @@ Look again = Revérifier
+ Look for a new one = Vérifier maintenant
+ Look for new versions = Rechercher des mises à jour
+ Asks GitHub a few times a day; nothing is installed by itself = Interroge GitHub quelques fois par jour ; rien ne s'installe seul
+-Smooth {} is here = Smooth {} est disponible
+-Smooth is now {} = Smooth est passé en {}
++AnhVH Theme {} is here = AnhVH Theme {} est disponible
++AnhVH Theme is now {} = AnhVH Theme est passé en {}
+ Click to see what is new = Cliquez pour voir les nouveautés
+-Smooth {} did not start = Smooth {} n'a pas démarré
++AnhVH Theme {} did not start = AnhVH Theme {} n'a pas démarré
+ So this is {} again = Retour à la version {}
+ GitHub does not answer = GitHub ne répond pas
+ What arrived is not what was published = Le fichier téléchargé ne correspond pas à la version publiée
+-Smooth cannot change its own file: = Smooth ne peut pas modifier son propre fichier :
++AnhVH Theme cannot change its own file: = AnhVH Theme ne peut pas modifier son propre fichier :
+ The new version does not start on this computer = La nouvelle version ne démarre pas sur cet ordinateur
+ All = Tout
+ Pictures = Images
+diff --git a/crates/core/src/lang/hu.txt b/crates/core/src/lang/hu.txt
+index fa76242..c182df7 100644
+--- a/crates/core/src/lang/hu.txt
++++ b/crates/core/src/lang/hu.txt
+@@ -98,11 +98,11 @@ Nothing planned = Nincs semmi tervezve
+ All day = Egész nap
+ Add to today: lunch 13:00 = Add hozzá a mai naphoz: ebéd 13:00
+ Add to this day: lunch 13:00 = Add hozzá ehhez a naphoz: ebéd 13:00
+-Smooth is still running = A Smooth még fut
++AnhVH Theme is still running = A AnhVH Theme még fut
+ A shell for Windows 11 = Felület Windows 11-hez
+-Remove Smooth from this computer? = Eltávolítod a Smooth-t erről a számítógépről?
++Remove AnhVH Theme from this computer? = Eltávolítod a AnhVH Theme-t erről a számítógépről?
+ Delete your settings, notes and lists too? = A beállításaidat, jegyzeteidet és listáidat is törlöd?
+-Smooth has been removed. = A Smooth eltávolítva.
++AnhVH Theme has been removed. = A AnhVH Theme eltávolítva.
+ This file cannot be read = Ez a fájl nem olvasható
+ Claude Code was not found on this computer = A Claude Code nem található ezen a számítógépen
+ New window = Új ablak
+@@ -368,7 +368,7 @@ Claude Code also tells when limits start over = Azt is megmondja, mikor indulnak
+ Nothing is read = Semmit sem olvas
+ What stays here = Mi marad itt
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Nincs fiók és nincs követés. A jegyzetek, a vágólap és a képernyőidő egyetlen mappában vannak ezen a gépen, és sehová sem kerülnek elküldésre.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = A bejelentkezési kódok a Smooth bezárásakor törlődnek, hacsak nem tűzöl ki egyet. Az értesítéseket csak akkor olvassa, amikor a kezdőpanelnek, a pirulának vagy a bejelentkezési kódoknak szükségük van rájuk.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = A bejelentkezési kódok a AnhVH Theme bezárásakor törlődnek, hacsak nem tűzöl ki egyet. Az értesítéseket csak akkor olvassa, amikor a kezdőpanelnek, a pirulának vagy a bejelentkezési kódoknak szükségük van rájuk.
+ Remember what I copy = Emlékezzen arra, amit másolok
+ Passwords from password managers are always skipped = A jelszókezelőkből származó jelszavakat mindig kihagyja
+ What goes online = Mi megy online
+@@ -489,7 +489,7 @@ From other programs = Más programoktól
+ This window stays where it is = Ez az ablak a helyén marad
+ It runs as administrator, so Windows does not let others move it. = Rendszergazdaként fut, ezért a Windows nem engedi másoknak mozgatni.
+ New version = Új verzió
+-Update Smooth = A Smooth frissítése
++Update AnhVH Theme = A AnhVH Theme frissítése
+ Update to {} = Frissítés erre: {}
+ You have {} = Neked ez van: {}
+ Looking for a new version… = Új verzió keresése…
+@@ -505,14 +505,14 @@ Look again = Nézd meg újra
+ Look for a new one = Új keresése
+ Look for new versions = Új verziók keresése
+ Asks GitHub a few times a day; nothing is installed by itself = Naponta néhányszor megkérdezi a GitHubot; semmi nem települ magától
+-Smooth {} is here = Itt a Smooth {}
+-Smooth is now {} = A Smooth mostantól {}
++AnhVH Theme {} is here = Itt a AnhVH Theme {}
++AnhVH Theme is now {} = A AnhVH Theme mostantól {}
+ Click to see what is new = Kattints, hogy lásd, mi az új
+-Smooth {} did not start = A Smooth {} nem indult el
++AnhVH Theme {} did not start = A AnhVH Theme {} nem indult el
+ So this is {} again = Ezért újra a(z) {} fut
+ GitHub does not answer = A GitHub nem válaszol
+ What arrived is not what was published = Ami megérkezett, nem az, amit közzétettek
+-Smooth cannot change its own file: = A Smooth nem tudja megváltoztatni a saját fájlját:
++AnhVH Theme cannot change its own file: = A AnhVH Theme nem tudja megváltoztatni a saját fájlját:
+ The new version does not start on this computer = Az új verzió nem indul el ezen a számítógépen
+ All = Mind
+ Pictures = Képek
+diff --git a/crates/core/src/lang/it.txt b/crates/core/src/lang/it.txt
+index 6d78569..5368dc0 100644
+--- a/crates/core/src/lang/it.txt
++++ b/crates/core/src/lang/it.txt
+@@ -97,11 +97,11 @@ Nothing planned = Nulla in programma
+ All day = Tutto il giorno
+ Add to today: lunch 13:00 = Aggiungi a oggi: pranzo 13:00
+ Add to this day: lunch 13:00 = Aggiungi a questo giorno: pranzo 13:00
+-Smooth is still running = Smooth è ancora in esecuzione
++AnhVH Theme is still running = AnhVH Theme è ancora in esecuzione
+ A shell for Windows 11 = Una shell per Windows 11
+-Remove Smooth from this computer? = Rimuovere Smooth da questo computer?
++Remove AnhVH Theme from this computer? = Rimuovere AnhVH Theme da questo computer?
+ Delete your settings, notes and lists too? = Eliminare anche impostazioni, note ed elenchi?
+-Smooth has been removed. = Smooth è stato rimosso.
++AnhVH Theme has been removed. = AnhVH Theme è stato rimosso.
+ This file cannot be read = Impossibile leggere questo file
+ Claude Code was not found on this computer = Claude Code non è stato trovato su questo computer
+ New window = Nuova finestra
+@@ -260,7 +260,7 @@ Clock = Orologio
+ Week starts on Monday = La settimana inizia di lunedì
+ Start with Windows = Avvia con Windows
+ Replace the taskbar = Sostituisci la barra delle applicazioni
+-The Windows taskbar hides while this runs = La barra di Windows resta nascosta mentre Smooth è attivo
++The Windows taskbar hides while this runs = La barra di Windows resta nascosta mentre AnhVH Theme è attivo
+ Keep space for the bar = Riserva spazio per la barra
+ Maximised windows end above it = Le finestre massimizzate si fermano sopra
+ Step aside for games = Nascondi durante i giochi
+@@ -367,7 +367,7 @@ Claude Code also tells when limits start over = Claude Code dice anche quando i
+ Nothing is read = Non viene letto nulla
+ What stays here = Ciò che resta locale
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Nessun account e nessun tracciamento. Note, appunti e tempo di utilizzo restano in una cartella su questo PC e non vengono mai inviati da nessuna parte.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = I codici di accesso vengono dimenticati alla chiusura di Smooth, a meno che tu non ne fissi uno. Le notifiche vengono lette solo quando servono al pannello Home, alla pillola o ai codici di accesso.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = I codici di accesso vengono dimenticati alla chiusura di AnhVH Theme, a meno che tu non ne fissi uno. Le notifiche vengono lette solo quando servono al pannello Home, alla pillola o ai codici di accesso.
+ Remember what I copy = Ricorda ciò che copio
+ Passwords from password managers are always skipped = Le password dai gestori vengono sempre saltate
+ What goes online = Cosa va online
+@@ -400,7 +400,7 @@ You can change all of this later in settings. = Potrai cambiare tutto in seguito
+ How deep should it go? = Cosa vuoi sostituire?
+ Everything here can be undone with one click. = Tutto è reversibile con un clic.
+ Windows key and Alt+Tab = Tasto Windows e Alt+Tab
+-Open Start and the window switcher from here = Apre Start e il selettore finestre da Smooth
++Open Start and the window switcher from here = Apre Start e il selettore finestre da AnhVH Theme
+ Be there right after signing in = Pronto subito dopo l'accesso
+ in use = in uso
+ Download = Download
+@@ -488,7 +488,7 @@ From other programs = Da altri programmi
+ This window stays where it is = Questa finestra resta ferma
+ It runs as administrator, so Windows does not let others move it. = È in esecuzione come amministratore; Windows impedisce di spostarla.
+ New version = Nuova versione
+-Update Smooth = Aggiorna Smooth
++Update AnhVH Theme = Aggiorna AnhVH Theme
+ Update to {} = Aggiorna a {}
+ You have {} = Versione attuale: {}
+ Looking for a new version… = Ricerca nuova versione…
+@@ -504,14 +504,14 @@ Look again = Ricontrolla
+ Look for a new one = Controlla ora
+ Look for new versions = Cerca aggiornamenti
+ Asks GitHub a few times a day; nothing is installed by itself = Controlla GitHub qualche volta al giorno; nulla si installa da solo
+-Smooth {} is here = Smooth {} è disponibile
+-Smooth is now {} = Smooth è ora alla {}
++AnhVH Theme {} is here = AnhVH Theme {} è disponibile
++AnhVH Theme is now {} = AnhVH Theme è ora alla {}
+ Click to see what is new = Clicca per vedere le novità
+-Smooth {} did not start = Smooth {} non si è avviato
++AnhVH Theme {} did not start = AnhVH Theme {} non si è avviato
+ So this is {} again = Si torna quindi alla {}
+ GitHub does not answer = GitHub non risponde
+ What arrived is not what was published = Il file ricevuto non corrisponde a quello pubblicato
+-Smooth cannot change its own file: = Smooth non può modificare il proprio file:
++AnhVH Theme cannot change its own file: = AnhVH Theme non può modificare il proprio file:
+ The new version does not start on this computer = La nuova versione non si avvia su questo computer
+ All = Tutto
+ Pictures = Immagini
+diff --git a/crates/core/src/lang/ja.txt b/crates/core/src/lang/ja.txt
+index bc5945a..d600267 100644
+--- a/crates/core/src/lang/ja.txt
++++ b/crates/core/src/lang/ja.txt
+@@ -100,11 +100,11 @@ Nothing planned = 予定はありません
+ All day = 終日
+ Add to today: lunch 13:00 = 今日に追加: 昼食 13:00
+ Add to this day: lunch 13:00 = この日に追加: 昼食 13:00
+-Smooth is still running = Smoothはまだ動いています
++AnhVH Theme is still running = AnhVH Themeはまだ動いています
+ A shell for Windows 11 = Windows 11用のシェル
+-Remove Smooth from this computer? = このパソコンからSmoothを削除しますか？
++Remove AnhVH Theme from this computer? = このパソコンからAnhVH Themeを削除しますか？
+ Delete your settings, notes and lists too? = 設定、メモ、リストも削除しますか？
+-Smooth has been removed. = Smoothを削除しました。
++AnhVH Theme has been removed. = AnhVH Themeを削除しました。
+ This file cannot be read = このファイルは読み込めません
+ Claude Code was not found on this computer = このパソコンにClaude Codeが見つかりません
+ New window = 新しいウィンドウ
+@@ -237,7 +237,7 @@ Start and search = スタートと検索
+ Shortcuts = ショートカット
+ Weather and accounts = 天気とアカウント
+ Privacy = プライバシー
+-About = Smoothについて
++About = AnhVH Themeについて
+ Clock and status = 時計と状態
+ Pin icons = アイコンを固定
+ Tray icons = トレイアイコン
+@@ -263,7 +263,7 @@ Clock = 時計
+ Week starts on Monday = 週の始まりを月曜日にする
+ Start with Windows = Windowsと同時に起動
+ Replace the taskbar = タスク バーを置き換える
+-The Windows taskbar hides while this runs = Smoothの実行中はWindowsのタスク バーを隠します
++The Windows taskbar hides while this runs = AnhVH Themeの実行中はWindowsのタスク バーを隠します
+ Keep space for the bar = バーの場所を空けておく
+ Maximised windows end above it = 最大化したウィンドウがバーに重ならなくなります
+ Step aside for games = ゲーム中は退避する
+@@ -370,7 +370,7 @@ Claude Code also tells when limits start over = 利用枠のリセット時刻
+ Nothing is read = 何も読み取りません
+ What stays here = このPCに残るもの
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = アカウントもトラッキングもありません。メモ、クリップボード、使用時間はこの PC の 1 つのフォルダーに保存され、外部に送信されることはありません。
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = ログインコードは、ピン留めしない限り Smooth を閉じると消去されます。通知は、ホームパネル、ピル、ログインコードに必要な間だけ読み取ります。
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = ログインコードは、ピン留めしない限り AnhVH Theme を閉じると消去されます。通知は、ホームパネル、ピル、ログインコードに必要な間だけ読み取ります。
+ Remember what I copy = コピーしたものを覚えておく
+ Passwords from password managers are always skipped = パスワードマネージャーのパスワードは常に除外されます
+ What goes online = 通信するもの
+@@ -403,7 +403,7 @@ You can change all of this later in settings. = どれもあとから設定で
+ How deep should it go? = どこまで置き換えますか？
+ Everything here can be undone with one click. = どれもワンクリックで元に戻せます。
+ Windows key and Alt+Tab = WindowsキーとAlt+Tab
+-Open Start and the window switcher from here = スタートとウィンドウの切り替えをSmoothで開きます
++Open Start and the window switcher from here = スタートとウィンドウの切り替えをAnhVH Themeで開きます
+ Be there right after signing in = サインイン後すぐに使えます
+ in use = 使用中
+ Download = ダウンロード
+@@ -491,7 +491,7 @@ From other programs = ほかのアプリから
+ This window stays where it is = このウィンドウは動かせません
+ It runs as administrator, so Windows does not let others move it. = 管理者として実行されているため、ほかのアプリからは移動できません。
+ New version = 新しいバージョン
+-Update Smooth = Smoothを更新
++Update AnhVH Theme = AnhVH Themeを更新
+ Update to {} = {} に更新
+ You have {} = 現在のバージョン: {}
+ Looking for a new version… = 新しいバージョンを確認しています…
+@@ -507,14 +507,14 @@ Look again = もう一度確認
+ Look for a new one = 更新を確認
+ Look for new versions = 新しいバージョンを確認する
+ Asks GitHub a few times a day; nothing is installed by itself = 1日に数回GitHubに確認します。勝手にインストールはしません
+-Smooth {} is here = Smooth {} が公開されました
+-Smooth is now {} = Smoothを {} に更新しました
++AnhVH Theme {} is here = AnhVH Theme {} が公開されました
++AnhVH Theme is now {} = AnhVH Themeを {} に更新しました
+ Click to see what is new = クリックして変更点を見る
+-Smooth {} did not start = Smooth {} が起動しませんでした
++AnhVH Theme {} did not start = AnhVH Theme {} が起動しませんでした
+ So this is {} again = {} に戻しました
+ GitHub does not answer = GitHubから応答がありません
+ What arrived is not what was published = ダウンロードしたファイルが公開されたものと一致しません
+-Smooth cannot change its own file: = Smooth自身のファイルを変更できません:
++AnhVH Theme cannot change its own file: = AnhVH Theme自身のファイルを変更できません:
+ The new version does not start on this computer = 新しいバージョンはこのパソコンで起動できません
+ All = すべて
+ Pictures = 画像
+diff --git a/crates/core/src/lang/ko.txt b/crates/core/src/lang/ko.txt
+index fc2a1a8..064c397 100644
+--- a/crates/core/src/lang/ko.txt
++++ b/crates/core/src/lang/ko.txt
+@@ -99,11 +99,11 @@ Nothing planned = 예정된 일정 없음
+ All day = 종일
+ Add to today: lunch 13:00 = 오늘 일정 추가: 점심 13:00
+ Add to this day: lunch 13:00 = 이날 일정 추가: 점심 13:00
+-Smooth is still running = Smooth가 계속 실행 중입니다
++AnhVH Theme is still running = AnhVH Theme가 계속 실행 중입니다
+ A shell for Windows 11 = Windows 11용 셸
+-Remove Smooth from this computer? = 이 컴퓨터에서 Smooth를 제거할까요?
++Remove AnhVH Theme from this computer? = 이 컴퓨터에서 AnhVH Theme를 제거할까요?
+ Delete your settings, notes and lists too? = 설정, 메모, 목록도 삭제할까요?
+-Smooth has been removed. = Smooth를 제거했습니다.
++AnhVH Theme has been removed. = AnhVH Theme를 제거했습니다.
+ This file cannot be read = 이 파일을 읽을 수 없습니다
+ Claude Code was not found on this computer = 이 컴퓨터에서 Claude Code를 찾을 수 없습니다
+ New window = 새 창
+@@ -262,7 +262,7 @@ Clock = 시계
+ Week starts on Monday = 월요일부터 한 주 시작
+ Start with Windows = Windows 시작 시 실행
+ Replace the taskbar = 작업 표시줄 대체
+-The Windows taskbar hides while this runs = Smooth가 실행되는 동안 Windows 작업 표시줄을 숨깁니다.
++The Windows taskbar hides while this runs = AnhVH Theme가 실행되는 동안 Windows 작업 표시줄을 숨깁니다.
+ Keep space for the bar = 바 공간 확보
+ Maximised windows end above it = 최대화한 창이 바를 가리지 않습니다.
+ Step aside for games = 게임 중 숨기기
+@@ -369,7 +369,7 @@ Claude Code also tells when limits start over = 한도가 언제 초기화되는
+ Nothing is read = 아무것도 읽지 않습니다
+ What stays here = 이 PC에 저장되는 데이터
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = 계정도 추적도 없습니다. 메모, 클립보드, 화면 시간은 이 PC의 한 폴더에만 저장되며 어디에도 전송되지 않습니다.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = 로그인 코드는 고정하지 않으면 Smooth를 닫을 때 지워집니다. 알림은 홈 패널, 캡슐 또는 로그인 코드에 필요할 때만 읽습니다.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = 로그인 코드는 고정하지 않으면 AnhVH Theme를 닫을 때 지워집니다. 알림은 홈 패널, 캡슐 또는 로그인 코드에 필요할 때만 읽습니다.
+ Remember what I copy = 복사한 항목 기억
+ Passwords from password managers are always skipped = 암호 관리자의 암호는 항상 제외합니다.
+ What goes online = 인터넷으로 전송되는 데이터
+@@ -490,7 +490,7 @@ From other programs = 다른 프로그램에서
+ This window stays where it is = 이 창은 현재 위치에 유지됩니다
+ It runs as administrator, so Windows does not let others move it. = 관리자 권한으로 실행 중이어서 Windows에서 다른 프로그램이 창을 이동할 수 없도록 합니다.
+ New version = 새 버전
+-Update Smooth = Smooth 업데이트
++Update AnhVH Theme = AnhVH Theme 업데이트
+ Update to {} = {} 버전으로 업데이트
+ You have {} = 현재 버전 {}
+ Looking for a new version… = 새 버전 확인 중…
+@@ -506,14 +506,14 @@ Look again = 다시 확인
+ Look for a new one = 새 버전 확인
+ Look for new versions = 새 버전 확인
+ Asks GitHub a few times a day; nothing is installed by itself = 하루에 몇 번 GitHub에서 확인하며 자동으로 설치하지 않습니다
+-Smooth {} is here = Smooth {} 출시
+-Smooth is now {} = Smooth가 {} 버전으로 업데이트되었습니다
++AnhVH Theme {} is here = AnhVH Theme {} 출시
++AnhVH Theme is now {} = AnhVH Theme가 {} 버전으로 업데이트되었습니다
+ Click to see what is new = 클릭하여 새로운 기능 보기
+-Smooth {} did not start = Smooth {} 버전을 시작하지 못했습니다
++AnhVH Theme {} did not start = AnhVH Theme {} 버전을 시작하지 못했습니다
+ So this is {} again = {} 버전으로 돌아왔습니다
+ GitHub does not answer = GitHub에서 응답이 없습니다
+ What arrived is not what was published = 받은 파일이 게시된 파일과 일치하지 않습니다
+-Smooth cannot change its own file: = Smooth가 자체 파일을 변경할 수 없습니다:
++AnhVH Theme cannot change its own file: = AnhVH Theme가 자체 파일을 변경할 수 없습니다:
+ The new version does not start on this computer = 이 컴퓨터에서 새 버전을 시작할 수 없습니다
+ All = 전체
+ Pictures = 사진
+diff --git a/crates/core/src/lang/pl.txt b/crates/core/src/lang/pl.txt
+index d1d7a64..1df2b2f 100644
+--- a/crates/core/src/lang/pl.txt
++++ b/crates/core/src/lang/pl.txt
+@@ -97,11 +97,11 @@ Nothing planned = Nic nie zaplanowano
+ All day = Cały dzień
+ Add to today: lunch 13:00 = Dodaj na dziś: obiad 13:00
+ Add to this day: lunch 13:00 = Dodaj na ten dzień: obiad 13:00
+-Smooth is still running = Smooth nadal działa
++AnhVH Theme is still running = AnhVH Theme nadal działa
+ A shell for Windows 11 = Powłoka dla Windows 11
+-Remove Smooth from this computer? = Usunąć Smooth z tego komputera?
++Remove AnhVH Theme from this computer? = Usunąć AnhVH Theme z tego komputera?
+ Delete your settings, notes and lists too? = Usunąć też Twoje ustawienia, notatki i listy?
+-Smooth has been removed. = Smooth został usunięty.
++AnhVH Theme has been removed. = AnhVH Theme został usunięty.
+ This file cannot be read = Nie można odczytać tego pliku
+ Claude Code was not found on this computer = Nie znaleziono Claude Code na tym komputerze
+ New window = Nowe okno
+@@ -367,7 +367,7 @@ Claude Code also tells when limits start over = Claude Code podaje też, kiedy l
+ Nothing is read = Nic nie jest czytane
+ What stays here = Co zostaje u Ciebie
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Nie ma konta ani śledzenia. Notatki, schowek i czas przed ekranem leżą w jednym folderze na tym komputerze i nigdzie nie są wysyłane.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Kody logowania znikają po zamknięciu Smooth, chyba że któryś przypniesz. Powiadomienia są czytane tylko wtedy, gdy potrzebuje ich panel główny, pigułka lub kody logowania.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Kody logowania znikają po zamknięciu AnhVH Theme, chyba że któryś przypniesz. Powiadomienia są czytane tylko wtedy, gdy potrzebuje ich panel główny, pigułka lub kody logowania.
+ Remember what I copy = Zapamiętuj, co kopiuję
+ Passwords from password managers are always skipped = Hasła z menedżerów haseł są zawsze pomijane
+ What goes online = Co łączy się z internetem
+@@ -488,7 +488,7 @@ From other programs = Od innych programów
+ This window stays where it is = To okno zostaje na swoim miejscu
+ It runs as administrator, so Windows does not let others move it. = Działa jako administrator, więc Windows nie pozwala innym go przenosić.
+ New version = Nowa wersja
+-Update Smooth = Zaktualizuj Smooth
++Update AnhVH Theme = Zaktualizuj AnhVH Theme
+ Update to {} = Zaktualizuj do {}
+ You have {} = Masz {}
+ Looking for a new version… = Szukam nowej wersji…
+@@ -504,14 +504,14 @@ Look again = Sprawdź ponownie
+ Look for a new one = Sprawdź teraz
+ Look for new versions = Szukaj nowych wersji
+ Asks GitHub a few times a day; nothing is installed by itself = Pyta GitHuba kilka razy dziennie; nic nie instaluje się samo
+-Smooth {} is here = Jest już Smooth {}
+-Smooth is now {} = Smooth ma już wersję {}
++AnhVH Theme {} is here = Jest już AnhVH Theme {}
++AnhVH Theme is now {} = AnhVH Theme ma już wersję {}
+ Click to see what is new = Kliknij, aby zobaczyć, co nowego
+-Smooth {} did not start = Smooth {} nie uruchomił się
++AnhVH Theme {} did not start = AnhVH Theme {} nie uruchomił się
+ So this is {} again = Dlatego znów działa {}
+ GitHub does not answer = GitHub nie odpowiada
+ What arrived is not what was published = Pobrany plik nie zgadza się z opublikowanym
+-Smooth cannot change its own file: = Smooth nie może zmienić swojego pliku:
++AnhVH Theme cannot change its own file: = AnhVH Theme nie może zmienić swojego pliku:
+ The new version does not start on this computer = Nowa wersja nie uruchamia się na tym komputerze
+ All = Wszystko
+ Pictures = Obrazy
+diff --git a/crates/core/src/lang/pt.txt b/crates/core/src/lang/pt.txt
+index 6ce1aa2..3851a20 100644
+--- a/crates/core/src/lang/pt.txt
++++ b/crates/core/src/lang/pt.txt
+@@ -101,11 +101,11 @@ Nothing planned = Nada planejado
+ All day = O dia todo
+ Add to today: lunch 13:00 = Adicionar a hoje: almoço 13:00
+ Add to this day: lunch 13:00 = Adicionar a este dia: almoço 13:00
+-Smooth is still running = O Smooth continua em execução
++AnhVH Theme is still running = O AnhVH Theme continua em execução
+ A shell for Windows 11 = Um shell para o Windows 11
+-Remove Smooth from this computer? = Remover o Smooth deste computador?
++Remove AnhVH Theme from this computer? = Remover o AnhVH Theme deste computador?
+ Delete your settings, notes and lists too? = Excluir também suas configurações, notas e listas?
+-Smooth has been removed. = O Smooth foi removido.
++AnhVH Theme has been removed. = O AnhVH Theme foi removido.
+ This file cannot be read = Não é possível ler este arquivo
+ Claude Code was not found on this computer = O Claude Code não foi encontrado neste computador
+ New window = Nova janela
+@@ -371,7 +371,7 @@ Claude Code also tells when limits start over = Também informa quando os limite
+ Nothing is read = Nada é lido
+ What stays here = O que fica aqui
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Não há conta nem rastreamento. Notas, área de transferência e tempo de tela ficam em uma pasta neste PC e nunca são enviados a lugar nenhum.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Os códigos de login são esquecidos quando o Smooth fecha, a menos que você fixe algum. As notificações só são lidas enquanto o painel inicial, a pílula ou os códigos de login precisam delas.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Os códigos de login são esquecidos quando o AnhVH Theme fecha, a menos que você fixe algum. As notificações só são lidas enquanto o painel inicial, a pílula ou os códigos de login precisam delas.
+ Remember what I copy = Lembrar o que eu copio
+ Passwords from password managers are always skipped = Senhas de gerenciadores de senhas são sempre ignoradas
+ What goes online = O que vai para a internet
+@@ -492,7 +492,7 @@ From other programs = De outros programas
+ This window stays where it is = Esta janela fica onde está
+ It runs as administrator, so Windows does not let others move it. = Ela roda como administrador, então o Windows não deixa outros programas movê-la.
+ New version = Nova versão
+-Update Smooth = Atualizar o Smooth
++Update AnhVH Theme = Atualizar o AnhVH Theme
+ Update to {} = Atualizar para {}
+ You have {} = Você tem a {}
+ Looking for a new version… = Procurando uma nova versão…
+@@ -508,14 +508,14 @@ Look again = Verificar de novo
+ Look for a new one = Procurar uma nova
+ Look for new versions = Procurar novas versões
+ Asks GitHub a few times a day; nothing is installed by itself = Consulta o GitHub algumas vezes por dia; nada é instalado sozinho
+-Smooth {} is here = O Smooth {} chegou
+-Smooth is now {} = O Smooth agora é {}
++AnhVH Theme {} is here = O AnhVH Theme {} chegou
++AnhVH Theme is now {} = O AnhVH Theme agora é {}
+ Click to see what is new = Clique para ver as novidades
+-Smooth {} did not start = O Smooth {} não iniciou
++AnhVH Theme {} did not start = O AnhVH Theme {} não iniciou
+ So this is {} again = Por isso este é de novo o {}
+ GitHub does not answer = O GitHub não responde
+ What arrived is not what was published = O que chegou não é o que foi publicado
+-Smooth cannot change its own file: = O Smooth não consegue alterar o próprio arquivo:
++AnhVH Theme cannot change its own file: = O AnhVH Theme não consegue alterar o próprio arquivo:
+ The new version does not start on this computer = A nova versão não inicia neste computador
+ All = Tudo
+ Pictures = Imagens
+diff --git a/crates/core/src/lang/ru.txt b/crates/core/src/lang/ru.txt
+index f7f3710..0b4ccd1 100644
+--- a/crates/core/src/lang/ru.txt
++++ b/crates/core/src/lang/ru.txt
+@@ -97,11 +97,11 @@ Nothing planned = Ничего не запланировано
+ All day = Весь день
+ Add to today: lunch 13:00 = На сегодня: обед 13:00
+ Add to this day: lunch 13:00 = На этот день: обед 13:00
+-Smooth is still running = Smooth ещё работает
++AnhVH Theme is still running = AnhVH Theme ещё работает
+ A shell for Windows 11 = Оболочка для Windows 11
+-Remove Smooth from this computer? = Удалить Smooth с этого компьютера?
++Remove AnhVH Theme from this computer? = Удалить AnhVH Theme с этого компьютера?
+ Delete your settings, notes and lists too? = Также удалить настройки, заметки и списки?
+-Smooth has been removed. = Smooth удалён
++AnhVH Theme has been removed. = AnhVH Theme удалён
+ This file cannot be read = Не удалось прочитать файл
+ Claude Code was not found on this computer = Claude Code не найден на этом компьютере
+ New window = Новое окно
+@@ -260,7 +260,7 @@ Clock = Часы
+ Week starts on Monday = Начинать неделю с понедельника
+ Start with Windows = Запускать вместе с Windows
+ Replace the taskbar = Заменять панель задач
+-The Windows taskbar hides while this runs = Панель задач Windows скрыта, пока работает Smooth
++The Windows taskbar hides while this runs = Панель задач Windows скрыта, пока работает AnhVH Theme
+ Keep space for the bar = Оставлять место для панели
+ Maximised windows end above it = Развёрнутые окна не перекрывают панель
+ Step aside for games = Скрывать во время игр
+@@ -367,7 +367,7 @@ Claude Code also tells when limits start over = Сообщает и время 
+ Nothing is read = Ничего не читается
+ What stays here = Что хранится здесь
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Нет аккаунта и отслеживания. Заметки, буфер обмена и экранное время хранятся в одной папке на этом ПК и никуда не отправляются
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Коды входа забываются при закрытии Smooth, если код не закреплён. Уведомления читаются, только пока они нужны главной панели, капсуле или кодам входа
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Коды входа забываются при закрытии AnhVH Theme, если код не закреплён. Уведомления читаются, только пока они нужны главной панели, капсуле или кодам входа
+ Remember what I copy = Сохранять скопированное
+ Passwords from password managers are always skipped = Пароли из менеджеров паролей всегда пропускаются
+ What goes online = Что выходит в сеть
+@@ -397,10 +397,10 @@ No account, no tracking, everything stays on this PC = Без аккаунта 
+ Quit at any time and your taskbar comes back = Выйдите в любой момент, и панель задач вернётся
+ How should it look? = Как оформить?
+ You can change all of this later in settings. = Всё это можно изменить позже в настройках
+-How deep should it go? = Что передать Smooth?
++How deep should it go? = Что передать AnhVH Theme?
+ Everything here can be undone with one click. = Любое изменение здесь можно отменить одним нажатием
+ Windows key and Alt+Tab = Клавиша Windows и Alt+Tab
+-Open Start and the window switcher from here = Открывать «Пуск» и переключатель окон Smooth
++Open Start and the window switcher from here = Открывать «Пуск» и переключатель окон AnhVH Theme
+ Be there right after signing in = Запускать сразу после входа в систему
+ in use = используется
+ Download = Загрузка
+@@ -488,7 +488,7 @@ From other programs = От других программ
+ This window stays where it is = Это окно останется на месте
+ It runs as administrator, so Windows does not let others move it. = Оно запущено с правами администратора, поэтому Windows запрещает другим программам перемещать его
+ New version = Новая версия
+-Update Smooth = Обновить Smooth
++Update AnhVH Theme = Обновить AnhVH Theme
+ Update to {} = Обновить до {}
+ You have {} = Установлена версия {}
+ Looking for a new version… = Проверка обновлений…
+@@ -504,14 +504,14 @@ Look again = Проверить ещё раз
+ Look for a new one = Проверить сейчас
+ Look for new versions = Проверять обновления
+ Asks GitHub a few times a day; nothing is installed by itself = Проверяет GitHub несколько раз в день, ничего не устанавливает автоматически
+-Smooth {} is here = Доступен Smooth {}
+-Smooth is now {} = Smooth обновлён до {}
++AnhVH Theme {} is here = Доступен AnhVH Theme {}
++AnhVH Theme is now {} = AnhVH Theme обновлён до {}
+ Click to see what is new = Нажмите, чтобы узнать об изменениях
+-Smooth {} did not start = Smooth {} не запустился
++AnhVH Theme {} did not start = AnhVH Theme {} не запустился
+ So this is {} again = Восстановлена версия {}
+ GitHub does not answer = GitHub не отвечает
+ What arrived is not what was published = Загруженный файл не соответствует опубликованному
+-Smooth cannot change its own file: = Smooth не может заменить свой файл:
++AnhVH Theme cannot change its own file: = AnhVH Theme не может заменить свой файл:
+ The new version does not start on this computer = Новая версия не запускается на этом компьютере
+ All = Всё
+ Pictures = Изображения
+diff --git a/crates/core/src/lang/tr.txt b/crates/core/src/lang/tr.txt
+index e5f1460..6a6f22c 100644
+--- a/crates/core/src/lang/tr.txt
++++ b/crates/core/src/lang/tr.txt
+@@ -100,11 +100,11 @@ Nothing planned = Plan yok
+ All day = Tüm gün
+ Add to today: lunch 13:00 = Bugüne ekle: öğle yemeği 13:00
+ Add to this day: lunch 13:00 = Seçili güne ekle: öğle yemeği 13:00
+-Smooth is still running = Smooth hâlâ çalışıyor
++AnhVH Theme is still running = AnhVH Theme hâlâ çalışıyor
+ A shell for Windows 11 = Windows 11 için masaüstü kabuğu
+-Remove Smooth from this computer? = Smooth bu bilgisayardan kaldırılsın mı?
++Remove AnhVH Theme from this computer? = AnhVH Theme bu bilgisayardan kaldırılsın mı?
+ Delete your settings, notes and lists too? = Ayarlarınız, notlarınız ve listeleriniz de silinsin mi?
+-Smooth has been removed. = Smooth kaldırıldı.
++AnhVH Theme has been removed. = AnhVH Theme kaldırıldı.
+ This file cannot be read = Bu dosya okunamıyor
+ Claude Code was not found on this computer = Bu bilgisayarda Claude Code bulunamadı
+ New window = Yeni pencere
+@@ -263,7 +263,7 @@ Clock = Saat
+ Week starts on Monday = Hafta pazartesi başlasın
+ Start with Windows = Windows ile başlat
+ Replace the taskbar = Görev çubuğunun yerini al
+-The Windows taskbar hides while this runs = Smooth çalışırken Windows görev çubuğu gizlenir
++The Windows taskbar hides while this runs = AnhVH Theme çalışırken Windows görev çubuğu gizlenir
+ Keep space for the bar = Çubuk için yer ayır
+ Maximised windows end above it = Büyütülen pencereler çubuğu örtmez
+ Step aside for games = Oyunlarda gizlen
+@@ -370,7 +370,7 @@ Claude Code also tells when limits start over = Limitlerin ne zaman yenileneceğ
+ Nothing is read = Hiçbir şey okunmaz
+ What stays here = Bu bilgisayarda kalanlar
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Hesap ve izleme yok. Notlar, pano ve ekran süresi bu bilgisayardaki tek bir klasörde durur ve hiçbir yere gönderilmez.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Giriş kodları, birini sabitlemediğiniz sürece Smooth kapanınca unutulur. Bildirimler yalnızca ana panel, kapsül veya giriş kodları gerektirdiğinde okunur.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Giriş kodları, birini sabitlemediğiniz sürece AnhVH Theme kapanınca unutulur. Bildirimler yalnızca ana panel, kapsül veya giriş kodları gerektirdiğinde okunur.
+ Remember what I copy = Kopyaladıklarımı hatırla
+ Passwords from password managers are always skipped = Parola yöneticilerinden gelen parolalar her zaman atlanır
+ What goes online = İnternete gidenler
+@@ -400,10 +400,10 @@ No account, no tracking, everything stays on this PC = Hesap ve takip yok. Her 
+ Quit at any time and your taskbar comes back = Çıktığınızda görev çubuğunuz geri gelir
+ How should it look? = Nasıl görünsün?
+ You can change all of this later in settings. = Bunların tümünü daha sonra ayarlardan değiştirebilirsiniz.
+-How deep should it go? = Smooth neleri devralsın?
++How deep should it go? = AnhVH Theme neleri devralsın?
+ Everything here can be undone with one click. = Buradaki her şeyi tek tıkla geri alabilirsiniz.
+ Windows key and Alt+Tab = Windows tuşu ve Alt+Tab
+-Open Start and the window switcher from here = Başlat’ı ve pencere değiştiriciyi Smooth ile aç
++Open Start and the window switcher from here = Başlat’ı ve pencere değiştiriciyi AnhVH Theme ile aç
+ Be there right after signing in = Oturum açınca başlat
+ in use = kullanımda
+ Download = İndirme
+@@ -491,7 +491,7 @@ From other programs = Diğer programlardan
+ This window stays where it is = Bu pencere taşınamıyor
+ It runs as administrator, so Windows does not let others move it. = Yönetici olarak çalıştığı için Windows diğer uygulamaların bu pencereyi taşımasına izin vermiyor.
+ New version = Yeni sürüm
+-Update Smooth = Smooth’u güncelle
++Update AnhVH Theme = AnhVH Theme’u güncelle
+ Update to {} = {} sürümüne güncelle
+ You have {} = Yüklü sürüm: {}
+ Looking for a new version… = Yeni sürüm aranıyor…
+@@ -507,14 +507,14 @@ Look again = Tekrar denetle
+ Look for a new one = Güncellemeleri denetle
+ Look for new versions = Yeni sürümleri denetle
+ Asks GitHub a few times a day; nothing is installed by itself = Günde birkaç kez GitHub’ı denetler. Otomatik kurulum yapılmaz
+-Smooth {} is here = Smooth {} çıktı
+-Smooth is now {} = Smooth {} sürümüne güncellendi
++AnhVH Theme {} is here = AnhVH Theme {} çıktı
++AnhVH Theme is now {} = AnhVH Theme {} sürümüne güncellendi
+ Click to see what is new = Yenilikler için tıklayın
+-Smooth {} did not start = Smooth {} başlatılamadı
++AnhVH Theme {} did not start = AnhVH Theme {} başlatılamadı
+ So this is {} again = {} sürümüne geri dönüldü
+ GitHub does not answer = GitHub yanıt vermiyor
+ What arrived is not what was published = İndirilen dosya yayımlanan dosyayla eşleşmiyor
+-Smooth cannot change its own file: = Smooth kendi dosyasını değiştiremiyor:
++AnhVH Theme cannot change its own file: = AnhVH Theme kendi dosyasını değiştiremiyor:
+ The new version does not start on this computer = Yeni sürüm bu bilgisayarda başlatılamıyor
+ All = Tümü
+ Pictures = Resimler
+diff --git a/crates/core/src/lang/vi.txt b/crates/core/src/lang/vi.txt
+index 223ae6d..6bcec67 100644
+--- a/crates/core/src/lang/vi.txt
++++ b/crates/core/src/lang/vi.txt
+@@ -101,11 +101,11 @@ Nothing planned = Không có lịch nào
+ All day = Cả ngày
+ Add to today: lunch 13:00 = Thêm vào hôm nay: bữa trưa 13:00
+ Add to this day: lunch 13:00 = Thêm vào ngày này: bữa trưa 13:00
+-Smooth is still running = Smooth vẫn đang chạy
++AnhVH Theme is still running = AnhVH Theme vẫn đang chạy
+ A shell for Windows 11 = Giao diện thay thế cho Windows 11
+-Remove Smooth from this computer? = Gỡ Smooth khỏi máy tính này?
++Remove AnhVH Theme from this computer? = Gỡ AnhVH Theme khỏi máy tính này?
+ Delete your settings, notes and lists too? = Xóa cài đặt, ghi chú và danh sách của bạn?
+-Smooth has been removed. = Đã gỡ Smooth.
++AnhVH Theme has been removed. = Đã gỡ AnhVH Theme.
+ This file cannot be read = Không đọc được tệp này
+ Claude Code was not found on this computer = Không tìm thấy Claude Code trên máy này
+ New window = Cửa sổ mới
+@@ -264,7 +264,7 @@ Clock = Đồng hồ
+ Week starts on Monday = Tuần bắt đầu vào thứ Hai
+ Start with Windows = Khởi động cùng Windows
+ Replace the taskbar = Thay thế thanh tác vụ
+-The Windows taskbar hides while this runs = Ẩn thanh tác vụ Windows khi Smooth đang chạy
++The Windows taskbar hides while this runs = Ẩn thanh tác vụ Windows khi AnhVH Theme đang chạy
+ Keep space for the bar = Chừa chỗ cho thanh ứng dụng
+ Maximised windows end above it = Cửa sổ phóng to sẽ chừa chỗ cho thanh ứng dụng
+ Step aside for games = Tạm ẩn khi chơi game
+@@ -371,11 +371,11 @@ Claude Code also tells when limits start over = Cũng cho biết khi nào giới
+ Nothing is read = Không đọc gì cả
+ What stays here = Những gì ở lại trên máy
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = Không có tài khoản và không theo dõi. Ghi chú, bảng tạm và thời gian sử dụng nằm trong một thư mục trên PC này và không bao giờ được gửi đi đâu.
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Mã đăng nhập sẽ bị xóa khi Smooth đóng, trừ khi bạn ghim mã đó. Thông báo chỉ được đọc khi bảng chính, nút trung tâm hoặc mã đăng nhập cần đến.
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = Mã đăng nhập sẽ bị xóa khi AnhVH Theme đóng, trừ khi bạn ghim mã đó. Thông báo chỉ được đọc khi bảng chính, nút trung tâm hoặc mã đăng nhập cần đến.
+ Remember what I copy = Ghi nhớ những gì tôi sao chép
+ Passwords from password managers are always skipped = Mật khẩu từ trình quản lý mật khẩu luôn bị bỏ qua
+ What goes online = Những gì cần kết nối mạng
+-GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = Smooth hỏi GitHub về phiên bản mới, trừ khi bạn tắt. Phần còn lại chỉ hoạt động khi bạn bật: thời tiết (Open-Meteo), lịch từ địa chỉ bạn thêm, đóng góp công khai trên GitHub. Tìm kiếm web mở trong trình duyệt của bạn.
++GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = AnhVH Theme hỏi GitHub về phiên bản mới, trừ khi bạn tắt. Phần còn lại chỉ hoạt động khi bạn bật: thời tiết (Open-Meteo), lịch từ địa chỉ bạn thêm, đóng góp công khai trên GitHub. Tìm kiếm web mở trong trình duyệt của bạn.
+ Your data = Dữ liệu của bạn
+ Open folder = Mở thư mục
+ Version = Phiên bản
+@@ -404,7 +404,7 @@ You can change all of this later in settings. = Bạn có thể thay đổi tấ
+ How deep should it go? = Bạn muốn thay thế những gì?
+ Everything here can be undone with one click. = Mọi thứ ở đây đều có thể hoàn tác bằng một cú nhấp.
+ Windows key and Alt+Tab = Phím Windows và Alt+Tab
+-Open Start and the window switcher from here = Mở Start và trình chuyển cửa sổ của Smooth
++Open Start and the window switcher from here = Mở Start và trình chuyển cửa sổ của AnhVH Theme
+ Be there right after signing in = Sẵn sàng ngay sau khi đăng nhập
+ in use = đang dùng
+ Download = Tải xuống
+@@ -492,7 +492,7 @@ From other programs = Từ các chương trình khác
+ This window stays where it is = Cửa sổ này vẫn giữ nguyên vị trí của nó
+ It runs as administrator, so Windows does not let others move it. = Cửa sổ chạy với quyền quản trị viên nên Windows không cho ứng dụng khác di chuyển nó.
+ New version = Phiên bản mới
+-Update Smooth = Cập nhật Smooth
++Update AnhVH Theme = Cập nhật AnhVH Theme
+ Update to {} = Cập nhật lên {}
+ You have {} = Bạn có {}
+ Looking for a new version… = Đang tìm phiên bản mới…
+@@ -508,14 +508,14 @@ Look again = Kiểm tra lại
+ Look for a new one = Kiểm tra ngay
+ Look for new versions = Tìm kiếm phiên bản mới
+ Asks GitHub a few times a day; nothing is installed by itself = Hỏi GitHub vài lần mỗi ngày; không tự cài đặt gì cả
+-Smooth {} is here = Đã có Smooth {}
+-Smooth is now {} = Smooth đã cập nhật lên {}
++AnhVH Theme {} is here = Đã có AnhVH Theme {}
++AnhVH Theme is now {} = AnhVH Theme đã cập nhật lên {}
+ Click to see what is new = Bấm vào để xem có gì mới
+-Smooth {} did not start = Smooth {} không khởi động được
+-So this is {} again = Vì vậy Smooth trở lại {}
++AnhVH Theme {} did not start = AnhVH Theme {} không khởi động được
++So this is {} again = Vì vậy AnhVH Theme trở lại {}
+ GitHub does not answer = GitHub không trả lời
+ What arrived is not what was published = Tệp tải về không khớp với tệp đã phát hành
+-Smooth cannot change its own file: = Smooth không thể thay đổi tập tin của chính nó:
++AnhVH Theme cannot change its own file: = AnhVH Theme không thể thay đổi tập tin của chính nó:
+ The new version does not start on this computer = Phiên bản mới không khởi động được trên máy tính này
+ All = Tất cả
+ Pictures = Hình ảnh
+diff --git a/crates/core/src/lang/zh-cn.txt b/crates/core/src/lang/zh-cn.txt
+index a1386a5..b8a8ba6 100644
+--- a/crates/core/src/lang/zh-cn.txt
++++ b/crates/core/src/lang/zh-cn.txt
+@@ -100,11 +100,11 @@ Nothing planned = 暂无日程
+ All day = 全天
+ Add to today: lunch 13:00 = 添加今日日程，例如 午餐 13:00
+ Add to this day: lunch 13:00 = 添加当天日程，例如 午餐 13:00
+-Smooth is still running = Smooth 仍在运行
++AnhVH Theme is still running = AnhVH Theme 仍在运行
+ A shell for Windows 11 = 适用于 Windows 11 的桌面外壳
+-Remove Smooth from this computer? = 要从这台电脑卸载 Smooth 吗？
++Remove AnhVH Theme from this computer? = 要从这台电脑卸载 AnhVH Theme 吗？
+ Delete your settings, notes and lists too? = 同时删除设置、笔记和列表吗？
+-Smooth has been removed. = 已卸载 Smooth。
++AnhVH Theme has been removed. = 已卸载 AnhVH Theme。
+ This file cannot be read = 无法读取此文件
+ Claude Code was not found on this computer = 此电脑上未找到 Claude Code
+ New window = 新建窗口
+@@ -263,7 +263,7 @@ Clock = 时钟
+ Week starts on Monday = 每周从星期一开始
+ Start with Windows = 登录 Windows 时启动
+ Replace the taskbar = 替换任务栏
+-The Windows taskbar hides while this runs = 运行 Smooth 时隐藏 Windows 任务栏
++The Windows taskbar hides while this runs = 运行 AnhVH Theme 时隐藏 Windows 任务栏
+ Keep space for the bar = 为任务栏预留空间
+ Maximised windows end above it = 最大化窗口时避开任务栏
+ Step aside for games = 全屏游戏模式
+@@ -288,7 +288,7 @@ Relaxed = 舒缓
+ Snappy = 快速
+ Scroll long titles = 滚动显示长标题
+ Colour from the album cover = 从专辑封面提取颜色
+-Animation effects are switched off in Windows, so everything appears at once here too. = Windows 已关闭动画效果，Smooth 也将直接显示内容。
++Animation effects are switched off in Windows, so everything appears at once here too. = Windows 已关闭动画效果，AnhVH Theme 也将直接显示内容。
+ Place on the screen = 屏幕位置
+ Bottom = 底部
+ Top = 顶部
+@@ -338,7 +338,7 @@ Offer login codes = 提取登录验证码
+ A code from a message is one click from the clipboard = 点击即可复制消息中的验证码
+ Windows shows its own banners too = Windows 也会显示通知横幅
+ You can switch them off there = 可在系统设置中关闭
+-Taken over from Windows = 由 Smooth 接管
++Taken over from Windows = 由 AnhVH Theme 接管
+ Windows key = Windows 键
+ Start, Win+1–9, Win+A, Win+N, Win+B, Win+S = Start, Win+1–9, Win+A, Win+N, Win+B, Win+S
+ Live window switcher; type to filter, Del closes = 实时预览窗口，输入文字筛选，按 Del 关闭窗口
+@@ -370,7 +370,7 @@ Claude Code also tells when limits start over = Claude Code 还会告知额度
+ Nothing is read = 不读取任何内容
+ What stays here = 本地保存的内容
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = 没有账户，也没有跟踪。便笺、剪贴板和屏幕使用时间都保存在此电脑的一个文件夹中，绝不会发送到任何地方。
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = 关闭 Smooth 后会忘记登录验证码，除非你将其固定。仅当主页面板、胶囊或登录验证码需要时才会读取通知。
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = 关闭 AnhVH Theme 后会忘记登录验证码，除非你将其固定。仅当主页面板、胶囊或登录验证码需要时才会读取通知。
+ Remember what I copy = 记住我复制的内容
+ Passwords from password managers are always skipped = 自动跳过密码管理器标记的密码
+ What goes online = 联网功能
+@@ -378,7 +378,7 @@ GitHub is asked for new versions, unless you switch that off. The rest only if y
+ Your data = 你的数据
+ Open folder = 打开文件夹
+ Version = 版本
+-Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft. = Smooth 是采用 GPL 3.0 许可证的自由软件，属独立项目，与微软无关。
++Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft. = AnhVH Theme 是采用 GPL 3.0 许可证的自由软件，属独立项目，与微软无关。
+ The Windows taskbar comes back at once = 退出后立即恢复 Windows 任务栏
+ Accent = 强调色
+ As in Windows = 跟随 Windows
+@@ -403,7 +403,7 @@ You can change all of this later in settings. = 以后可以在设置中随时
+ How deep should it go? = 选择要接管的功能
+ Everything here can be undone with one click. = 这里的设置都可以一键撤销。
+ Windows key and Alt+Tab = Windows 键和 Alt+Tab
+-Open Start and the window switcher from here = 使用 Smooth 的开始菜单和窗口切换器
++Open Start and the window switcher from here = 使用 AnhVH Theme 的开始菜单和窗口切换器
+ Be there right after signing in = 登录后自动启动
+ in use = 已用
+ Download = 下载
+@@ -491,7 +491,7 @@ From other programs = 其他应用
+ This window stays where it is = 无法移动此窗口
+ It runs as administrator, so Windows does not let others move it. = 此窗口以管理员身份运行，Windows 禁止其他程序移动它。
+ New version = 有新版本
+-Update Smooth = 更新 Smooth
++Update AnhVH Theme = 更新 AnhVH Theme
+ Update to {} = 更新到 {}
+ You have {} = 当前版本 {}
+ Looking for a new version… = 正在检查更新…
+@@ -507,14 +507,14 @@ Look again = 重新检查
+ Look for a new one = 检查更新
+ Look for new versions = 检查新版本
+ Asks GitHub a few times a day; nothing is installed by itself = 每天向 GitHub 查询几次，需要你确认才会安装
+-Smooth {} is here = Smooth {} 已发布
+-Smooth is now {} = Smooth 已更新到 {}
++AnhVH Theme {} is here = AnhVH Theme {} 已发布
++AnhVH Theme is now {} = AnhVH Theme 已更新到 {}
+ Click to see what is new = 点击查看更新内容
+-Smooth {} did not start = Smooth {} 启动失败
++AnhVH Theme {} did not start = AnhVH Theme {} 启动失败
+ So this is {} again = 已回退到 {}
+ GitHub does not answer = GitHub 未响应
+ What arrived is not what was published = 下载的文件与发布的版本不一致
+-Smooth cannot change its own file: = Smooth 无法替换自身的程序文件：
++AnhVH Theme cannot change its own file: = AnhVH Theme 无法替换自身的程序文件：
+ The new version does not start on this computer = 新版本无法在此电脑上启动
+ All = 全部
+ Pictures = 图片
+diff --git a/crates/core/src/lang/zh-tw.txt b/crates/core/src/lang/zh-tw.txt
+index b97f6bd..b53f80d 100644
+--- a/crates/core/src/lang/zh-tw.txt
++++ b/crates/core/src/lang/zh-tw.txt
+@@ -100,11 +100,11 @@ Nothing planned = 沒有行程
+ All day = 整天
+ Add to today: lunch 13:00 = 加入今天：午餐 13:00
+ Add to this day: lunch 13:00 = 加入這一天：午餐 13:00
+-Smooth is still running = Smooth 仍在執行
++AnhVH Theme is still running = AnhVH Theme 仍在執行
+ A shell for Windows 11 = Windows 11 的桌面介面
+-Remove Smooth from this computer? = 要從這台電腦移除 Smooth 嗎？
++Remove AnhVH Theme from this computer? = 要從這台電腦移除 AnhVH Theme 嗎？
+ Delete your settings, notes and lists too? = 要一併刪除你的設定、筆記和清單嗎？
+-Smooth has been removed. = Smooth 已移除。
++AnhVH Theme has been removed. = AnhVH Theme 已移除。
+ This file cannot be read = 無法讀取這個檔案
+ Claude Code was not found on this computer = 在這台電腦上找不到 Claude Code
+ New window = 新視窗
+@@ -119,7 +119,7 @@ Unpin from Start = 從「開始」取消釘選
+ What is on the bar = 工具列上的項目
+ Task Manager = 工作管理員
+ Restart Explorer = 重新啟動檔案總管
+-Quit = 結束 Smooth
++Quit = 結束 AnhVH Theme
+ Lock = 鎖定
+ Sleep = 睡眠
+ Sign out = 登出
+@@ -350,7 +350,7 @@ New window of that app = 開啟該應用程式的新視窗
+ Apps in the background = 背景應用程式
+ Switch windows = 切換視窗
+ Open a result as administrator = 以系統管理員身分開啟結果
+-While a window that runs as administrator is in front, Windows keeps these keys to itself. = 當以系統管理員身分執行的視窗位於最上層時，Windows 會保留這些按鍵，Smooth 無法使用。
++While a window that runs as administrator is in front, Windows keeps these keys to itself. = 當以系統管理員身分執行的視窗位於最上層時，Windows 會保留這些按鍵，AnhVH Theme 無法使用。
+ Remove = 移除
+ Town = 城市
+ Weather comes from Open-Meteo once you choose one = 選擇城市後，會從 Open-Meteo 取得天氣資料
+@@ -370,11 +370,11 @@ Claude Code also tells when limits start over = Claude Code 也會告知額度
+ Nothing is read = 不讀取任何內容
+ What stays here = 保留在這台電腦上的資料
+ There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. = 沒有帳號，也沒有追蹤。便箋、剪貼簿和螢幕使用時間都存在這台電腦的一個資料夾中，絕不會傳送到任何地方。
+-Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = 關閉 Smooth 後會忘記登入驗證碼，除非你將其釘選。只有在首頁、膠囊列或登入驗證碼需要時才會讀取通知。
++Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them. = 關閉 AnhVH Theme 後會忘記登入驗證碼，除非你將其釘選。只有在首頁、膠囊列或登入驗證碼需要時才會讀取通知。
+ Remember what I copy = 記住我複製的內容
+ Passwords from password managers are always skipped = 一律略過來自密碼管理工具的密碼
+ What goes online = 會連上網路的功能
+-GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = Smooth 會向 GitHub 查詢新版本，你可以關閉這項功能。其餘功能只有在你開啟後才會連線：天氣（Open-Meteo）、你所新增網址的行事曆，以及 GitHub 的公開貢獻。網頁搜尋會在你的瀏覽器中開啟。
++GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = AnhVH Theme 會向 GitHub 查詢新版本，你可以關閉這項功能。其餘功能只有在你開啟後才會連線：天氣（Open-Meteo）、你所新增網址的行事曆，以及 GitHub 的公開貢獻。網頁搜尋會在你的瀏覽器中開啟。
+ Your data = 你的資料
+ Open folder = 開啟資料夾
+ Version = 版本
+@@ -403,7 +403,7 @@ You can change all of this later in settings. = 這些之後都可以在設定
+ How deep should it go? = 要整合到什麼程度？
+ Everything here can be undone with one click. = 這裡的所有變更都能按一下就復原。
+ Windows key and Alt+Tab = Windows 鍵與 Alt+Tab
+-Open Start and the window switcher from here = 用來開啟 Smooth 的「開始」與視窗切換器
++Open Start and the window switcher from here = 用來開啟 AnhVH Theme 的「開始」與視窗切換器
+ Be there right after signing in = 登入後立即啟動
+ in use = 使用中
+ Download = 下載
+@@ -491,7 +491,7 @@ From other programs = 來自其他程式
+ This window stays where it is = 這個視窗會留在原處
+ It runs as administrator, so Windows does not let others move it. = 它是以系統管理員身分執行，因此 Windows 不允許其他程式移動它。
+ New version = 新版本
+-Update Smooth = 更新 Smooth
++Update AnhVH Theme = 更新 AnhVH Theme
+ Update to {} = 更新到 {}
+ You have {} = 目前版本為 {}
+ Looking for a new version… = 正在檢查新版本…
+@@ -507,14 +507,14 @@ Look again = 再次檢查
+ Look for a new one = 檢查更新
+ Look for new versions = 自動檢查新版本
+ Asks GitHub a few times a day; nothing is installed by itself = 每天向 GitHub 查詢數次；絕不會自行安裝
+-Smooth {} is here = Smooth {} 推出了
+-Smooth is now {} = Smooth 已更新到 {}
++AnhVH Theme {} is here = AnhVH Theme {} 推出了
++AnhVH Theme is now {} = AnhVH Theme 已更新到 {}
+ Click to see what is new = 按一下查看新功能
+-Smooth {} did not start = Smooth {} 無法啟動
++AnhVH Theme {} did not start = AnhVH Theme {} 無法啟動
+ So this is {} again = 因此已回復到 {}
+ GitHub does not answer = GitHub 沒有回應
+ What arrived is not what was published = 下載的檔案與發布的檔案不符
+-Smooth cannot change its own file: = Smooth 無法變更自己的檔案：
++AnhVH Theme cannot change its own file: = AnhVH Theme 無法變更自己的檔案：
+ The new version does not start on this computer = 新版本無法在這台電腦上啟動
+ All = 全部
+ Pictures = 圖片
+diff --git a/crates/core/src/lib.rs b/crates/core/src/lib.rs
+index 39b3df7..9d1a9ca 100644
+--- a/crates/core/src/lib.rs
++++ b/crates/core/src/lib.rs
+@@ -25,4 +25,4 @@ pub mod usage;
+ pub use smooth_shapes::{color, geom, rect, Rect};
+ 
+ /// The one place the product name lives.
+-pub const APP: &str = "Smooth";
++pub const APP: &str = "AnhVH Theme";
+diff --git a/crates/platform/src/sqlite.rs b/crates/platform/src/sqlite.rs
+index ffea09d..0362a4e 100644
+--- a/crates/platform/src/sqlite.rs
++++ b/crates/platform/src/sqlite.rs
+@@ -2,9 +2,27 @@
+ use std::ffi::{c_char, c_int, c_void, CStr, CString};
+ use std::path::Path;
+ use std::ptr::{null, null_mut};
++use std::sync::OnceLock;
++use windows::core::{w, PCSTR};
++use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+ 
+-#[link(name = "winsqlite3", kind = "raw-dylib")]
+-extern "system" {
++// Looked up when they are first needed: there is no ready-made import library for this one (see vendor/windows-link).
++macro_rules! sqlite {
++    ($(fn $name:ident($($arg:ident: $type:ty),*) -> $back:ty;)*) => { $(
++        unsafe fn $name($($arg: $type),*) -> $back {
++            static AT: OnceLock<usize> = OnceLock::new();
++            let at = *AT.get_or_init(|| find(concat!(stringify!($name), "\0")).expect("a function of winsqlite3.dll"));
++            std::mem::transmute::<usize, unsafe extern "system" fn($($type),*) -> $back>(at)($($arg),*)
++        }
++    )* };
++}
++fn find(name: &str) -> Option<usize> {
++    unsafe {
++        let dll = LoadLibraryExW(w!("winsqlite3.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
++        GetProcAddress(dll, PCSTR(name.as_ptr())).map(|f| f as usize)
++    }
++}
++sqlite! {
+     fn sqlite3_open_v2(path: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int;
+     fn sqlite3_close(db: *mut c_void) -> c_int;
+     fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, len: c_int, st: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
+diff --git a/crates/shell/Cargo.toml b/crates/shell/Cargo.toml
+index 936270d..f024ce7 100644
+--- a/crates/shell/Cargo.toml
++++ b/crates/shell/Cargo.toml
+@@ -8,7 +8,7 @@ authors.workspace = true
+ license.workspace = true
+ 
+ [[bin]]
+-name = "smooth"
++name = "anhvh-theme"
+ path = "src/main.rs"
+ 
+ [dependencies]
+diff --git a/crates/shell/build.rs b/crates/shell/build.rs
+index 94d1186..60a4df2 100644
+--- a/crates/shell/build.rs
++++ b/crates/shell/build.rs
+@@ -4,12 +4,12 @@ fn main() {
+     let mut r = winresource::WindowsResource::new();
+     r.set_icon("res/smooth.ico")
+         .set_manifest_file("res/smooth.manifest")
+-        .set("ProductName", "Smooth")
+-        .set("FileDescription", "Smooth")
++        .set("ProductName", "AnhVH Theme")
++        .set("FileDescription", "AnhVH Theme")
+         .set("CompanyName", "Smooth contributors")
+-        .set("OriginalFilename", "smooth.exe")
+-        .set("InternalName", "smooth")
+-        .set("LegalCopyright", "Smooth contributors, GPL-3.0");
++        .set("OriginalFilename", "anhvh-theme.exe")
++        .set("InternalName", "anhvh-theme")
++        .set("LegalCopyright", "Based on Smooth 0.6.0, Smooth contributors, GPL-3.0");
+     if let Err(e) = r.compile() {
+         // The program works without it, for those who build without the resource compiler.
+         println!("cargo:warning=no icon: {e}");
+diff --git a/crates/shell/src/app.rs b/crates/shell/src/app.rs
+index 208c439..82aee00 100644
+--- a/crates/shell/src/app.rs
++++ b/crates/shell/src/app.rs
+@@ -2034,8 +2034,8 @@ impl App {
+         self.after(Tick::Clean, 40_000);
+         let own = own.to_string();
+         match news {
+-            Some(News::Updated) => self.say_update(&tr("Smooth is now {}").replace("{}", &own), tr("Click to see what is new")),
+-            Some(News::Failed(v)) => self.say_update(&tr("Smooth {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
++            Some(News::Updated) => self.say_update(&tr("AnhVH Theme is now {}").replace("{}", &own), tr("Click to see what is new")),
++            Some(News::Failed(v)) => self.say_update(&tr("AnhVH Theme {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+             None => {}
+         }
+     }
+@@ -2080,7 +2080,7 @@ impl App {
+             if looking {
+                 return;
+             }
+-            self.say_update(&tr("Smooth {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
++            self.say_update(&tr("AnhVH Theme {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+         }
+     }
+     /// A timer goes on in the next copy.
+diff --git a/crates/shell/src/install.rs b/crates/shell/src/install.rs
+index 2014b57..3157dec 100644
+--- a/crates/shell/src/install.rs
++++ b/crates/shell/src/install.rs
+@@ -22,7 +22,7 @@ type Done = windows::core::Result<()>;
+ const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+ /// Task Manager's switch for it.
+ const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
++const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\AnhVH Theme";
+ 
+ fn exe() -> PathBuf {
+     std::env::current_exe().unwrap_or_default()
+@@ -49,10 +49,10 @@ fn folder(var: &str, rest: &str) -> PathBuf {
+     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
+ }
+ fn home() -> PathBuf {
+-    folder("LOCALAPPDATA", r"Programs\Smooth")
++    folder("LOCALAPPDATA", r"Programs\AnhVH Theme")
+ }
+ fn shortcut() -> PathBuf {
+-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
++    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\AnhVH Theme.lnk")
+ }
+ 
+ /// Ask the running copy to leave, and wait until its file is free.
+@@ -64,14 +64,14 @@ fn stop(file: &Path) -> Done {
+         }
+         std::thread::sleep(Duration::from_millis(100));
+     }
+-    Err(wrong(tr("Smooth is still running")))
++    Err(wrong(tr("AnhVH Theme is still running")))
+ }
+ 
+ /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
+ pub fn install() -> Done {
+     // Shortcuts are written by a COM object.
+     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
+-    let (from, to) = (exe(), home().join("smooth.exe"));
++    let (from, to) = (exe(), home().join("anhvh-theme.exe"));
+     if from != to {
+         stop(&to)?;
+         std::fs::create_dir_all(home()).map_err(wrong)?;
+@@ -105,7 +105,7 @@ pub fn install() -> Done {
+ 
+ /// After an update: *Installed apps* in Windows should show the version that is there now.
+ pub fn refresh() {
+-    let to = home().join("smooth.exe");
++    let to = home().join("anhvh-theme.exe");
+     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
+         return;
+     }
+@@ -117,10 +117,10 @@ pub fn refresh() {
+ /// Undo all of it. Settings and lists are deleted only when the user says so.
+ pub fn uninstall() -> Done {
+     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
+-    if ask(tr("Remove Smooth from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
++    if ask(tr("Remove AnhVH Theme from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+         return Ok(());
+     }
+-    let to = home().join("smooth.exe");
++    let to = home().join("anhvh-theme.exe");
+     call(Call::Quit);
+     std::thread::sleep(Duration::from_millis(1500));
+     taskbar::restore();
+@@ -141,7 +141,7 @@ pub fn uninstall() -> Done {
+     } else if ours {
+         smooth_core::store::forget(&util::data_dir());
+     }
+-    ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
++    ask(tr("AnhVH Theme has been removed."), MB_OK | MB_ICONINFORMATION);
+     if exe() == to {
+         // A running program cannot delete itself, so a command does it a moment later:
+         // this one file, and its folder if nothing else is in it.
+@@ -159,7 +159,7 @@ pub fn failed(e: &Error) {
+         return eprintln!("{e}");
+     }
+     unsafe {
+-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth"), MB_OK | MB_ICONERROR);
++        MessageBoxW(None, &HSTRING::from(e.message()), w!("AnhVH Theme"), MB_OK | MB_ICONERROR);
+     }
+ }
+ 
+diff --git a/crates/shell/src/overlay.rs b/crates/shell/src/overlay.rs
+index af5b852..e3760be 100644
+--- a/crates/shell/src/overlay.rs
++++ b/crates/shell/src/overlay.rs
+@@ -9,6 +9,7 @@ use crate::win;
+ use smooth_compose::parts::{Frame, Lens};
+ use smooth_compose::play::{Away, Carrier, Held, Touch};
+ use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
++use smooth_core::color::Color;
+ use smooth_core::config::{Edge, Island};
+ use smooth_core::{rect, Rect};
+ use smooth_motion::Motion;
+@@ -142,6 +143,8 @@ pub struct Overlay {
+     panels: ContainerVisual,
+     touch: Touch,
+     style: GlassStyle,
++    /// The islands may have a colour of their own and no shadow.
++    bar_style: GlassStyle,
+     wall: Option<Layer>,
+     lens: Lens,
+     thumbs: Thumbs,
+@@ -211,6 +214,7 @@ impl Overlay {
+             panels,
+             touch,
+             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
++            bar_style: Self::bar_style(gfx, Backdrop::Solid, scale, st)?,
+             wall: None,
+             lens: Lens::new(gfx)?,
+             thumbs: Thumbs::new(show),
+@@ -248,6 +252,14 @@ impl Overlay {
+             0.55
+         }
+     }
++    fn bar_style(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, st: &State) -> Result<GlassStyle> {
++        let look = &st.cfg.look;
++        let mut s = GlassStyle::new(gfx, backdrop, scale, if look.bar_shadow { Self::shadow(st) } else { 0.0 })?;
++        // A little light from above, as on the glass.
++        s.paint = Color::parse(if st.pal.dark { &look.bar_dark } else { &look.bar_light })
++            .map(|c| (c.mix(Color::WHITE, 0.03), c.mix(Color::BLACK, if st.pal.dark { 0.14 } else { 0.03 })));
++        Ok(s)
++    }
+     /// Pixels of the window as units of the interface.
+     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
+         (x as f32 / self.scale, y as f32 / self.scale)
+@@ -271,9 +283,13 @@ impl Overlay {
+             }
+             None => Backdrop::Live,
+         };
++        self.bar_style = Self::bar_style(&self.gfx, backdrop.clone(), self.scale, st)?;
+         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
+         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
++        for (_, s) in &mut self.bar {
++            s.redo(&cx, &self.bar_style)?;
++        }
++        for s in [&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten() {
+             s.redo(&cx, &self.style)?;
+         }
+         self.target = None;
+@@ -379,7 +395,7 @@ impl Overlay {
+                     self.bar.push((*i, s));
+                 }
+                 None => {
+-                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
++                    let s = Surface::new(&cx, &self.bar_style, size, &what, *r, edge)?;
+                     let c = Carrier::new(&self.gfx, &s.glass)?;
+                     self.bars.Children()?.InsertAtTop(&c.visual)?;
+                     if first || !self.side.shows(*i) {
+diff --git a/crates/shell/src/state.rs b/crates/shell/src/state.rs
+index 4514b94..c3ad632 100644
+--- a/crates/shell/src/state.rs
++++ b/crates/shell/src/state.rs
+@@ -227,6 +227,7 @@ pub enum Act {
+     Autostart(bool),
+     Claude(Claude),
+     /// Ask for a new version now.
++    #[allow(dead_code)] // the theme brings its own updates
+     LookForUpdate,
+     Update,
+     ColorPicker,
+diff --git a/crates/shell/src/update.rs b/crates/shell/src/update.rs
+index c49b11a..7af73fc 100644
+--- a/crates/shell/src/update.rs
++++ b/crates/shell/src/update.rs
+@@ -107,7 +107,7 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
+         f.sync_all()
+     };
+     // A folder that belongs to administrators, for example.
+-    write().map_err(|e| format!("{} {e}", tr("Smooth cannot change its own file:")))?;
++    write().map_err(|e| format!("{} {e}", tr("AnhVH Theme cannot change its own file:")))?;
+     if says(&new).as_deref() != Some(&format!("{} {}", smooth_core::APP, r.version)) {
+         let _ = std::fs::remove_file(&new);
+         return Err(tr("The new version does not start on this computer").into());
+@@ -115,7 +115,7 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
+     make_room(&old, Duration::from_secs(30));
+     // Windows lets a program that is running be renamed, but not overwritten.
+     let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
+-    swapped.map_err(|e| format!("{} {e}", tr("Smooth cannot change its own file:")))?;
++    swapped.map_err(|e| format!("{} {e}", tr("AnhVH Theme cannot change its own file:")))?;
+     let mut c = Command::new(&old);
+     c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
+     c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
+diff --git a/crates/shell/src/views/menu.rs b/crates/shell/src/views/menu.rs
+index e011462..8043589 100644
+--- a/crates/shell/src/views/menu.rs
++++ b/crates/shell/src/views/menu.rs
+@@ -89,7 +89,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
+         Menu::Bar => {
+             let mut v = vec![];
+             if st.update.newer().is_some() {
+-                v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
++                v = vec![i(g::DOWNLOAD, tr("Update AnhVH Theme"), Act::Open(What::Update)), None];
+             }
+             v.extend([
+                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+diff --git a/crates/shell/src/views/settings.rs b/crates/shell/src/views/settings.rs
+index c857878..a282996 100644
+--- a/crates/shell/src/views/settings.rs
++++ b/crates/shell/src/views/settings.rs
+@@ -4,7 +4,6 @@ use super::welcome::mark;
+ use crate::state::*;
+ use crate::ui::*;
+ use smooth_core::config::*;
+-use smooth_core::date::minutes;
+ use smooth_core::i18n::{plural, tr};
+ use smooth_core::release::Version;
+ use smooth_core::usage::seats;
+@@ -460,7 +459,7 @@ fn rows(l: &mut List, p: Page) {
+         Page::Privacy => {
+             l.section(tr("What stays here"));
+             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
+-            l.note(tr("Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
++            l.note(tr("Login codes are forgotten when AnhVH Theme closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
+             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+             l.section(tr("What goes online"));
+             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+@@ -468,18 +467,8 @@ fn rows(l: &mut List, p: Page) {
+         }
+         Page::About => {
+             l.section(smooth_core::APP);
+-            let u = &st.update;
+-            let title = format!("{} {}", tr("Version"), Version::own());
+-            let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
+-            match (&u.stage, u.newer()) {
+-                (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
+-                (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+-                (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
+-                (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
+-                (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
+-                (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
+-            }
+-            l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
++            // It is updated with the theme it belongs to, not from the releases of Smooth.
++            l.row(&format!("{} {}", tr("Version"), Version::own()), "Based on Smooth 0.6.0 by the Smooth contributors", 0.0);
+             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
+             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
+         }
+diff --git a/vendor/windows-link/Cargo.toml b/vendor/windows-link/Cargo.toml
+new file mode 100644
+index 0000000..e5770d9
+--- /dev/null
++++ b/vendor/windows-link/Cargo.toml
+@@ -0,0 +1,13 @@
++# Stands in for windows-link 0.2.1 (MIT OR Apache-2.0, Microsoft). That one has the compiler make its import libraries with dlltool, which needs an
++# assembler that the packages of Rust do not have. This one links the libraries that Microsoft ships ready made, so Rust alone builds the dock.
++[package]
++name = "windows-link"
++version = "0.2.1"
++edition = "2021"
++license = "MIT OR Apache-2.0"
++
++[lib]
++name = "windows_link"
++
++[target.'cfg(all(target_arch = "x86_64", target_env = "gnu"))'.dependencies]
++windows_x86_64_gnu = "=0.53.1"
+diff --git a/vendor/windows-link/src/lib.rs b/vendor/windows-link/src/lib.rs
+new file mode 100644
+index 0000000..d506776
+--- /dev/null
++++ b/vendor/windows-link/src/lib.rs
+@@ -0,0 +1,28 @@
++#![no_std]
++#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
++extern crate windows_x86_64_gnu;
++
++/// Declares a function of Windows.
++#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
++#[macro_export]
++macro_rules! link {
++    ($library:literal $abi:literal $($link_name:literal)? fn $($function:tt)*) => (
++        #[link(name = "windows.0.53.0")]
++        extern $abi {
++            $(#[link_name=$link_name])?
++            pub fn $($function)*;
++        }
++    )
++}
++
++#[cfg(not(all(target_arch = "x86_64", target_env = "gnu")))]
++#[macro_export]
++macro_rules! link {
++    ($library:literal $abi:literal $($link_name:literal)? fn $($function:tt)*) => (
++        #[link(name = $library, kind = "raw-dylib", modifiers = "+verbatim")]
++        extern $abi {
++            $(#[link_name=$link_name])?
++            pub fn $($function)*;
++        }
++    )
++}

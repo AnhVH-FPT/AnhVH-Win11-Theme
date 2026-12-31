@@ -1,9 +1,0 @@
-.calendar-popup { font-family: var(--d-code); }
-/* Today is always the filled one, whatever day is chosen; a chosen day has only a ring. The week of today has a faint band. */
-.calendar-popup .calendar-week:has(.calendar-cell-today) { border-radius: 10px; background: color-mix(in srgb, var(--d-violet) 13%, transparent) !important; }
-.calendar-popup .calendar-cell.calendar-cell-selected:not(.calendar-cell-today) { background: none !important; color: var(--slu-std-fg-color) !important; box-shadow: inset 0 0 0 1.5px var(--d-violet) !important; }
-.calendar-popup .calendar-cell.calendar-cell-today {
-  background: var(--d-teal) !important; color: var(--d-on-teal, #06251f) !important; font-weight: 800 !important; font-size: 1.2em !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--d-teal) 32%, transparent), 0 0 16px color-mix(in srgb, var(--d-teal) 45%, transparent) !important;
-}
-.calendar-popup .calendar-month-cell.calendar-month-cell-current { background: var(--d-teal) !important; color: var(--d-on-teal, #06251f) !important; }

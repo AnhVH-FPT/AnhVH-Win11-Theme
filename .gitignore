@@ -1,7 +1,9 @@
 # made on each computer
 /state/
 *.exe
+*.dll
 *.log
+/shell/target/
 # personal settings of Claude Code
 .claude/settings.local.json
 CLAUDE.local.md

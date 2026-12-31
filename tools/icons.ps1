@@ -4,7 +4,7 @@
 #   icons.ps1 -Undo    "Auto arrange icons" on again
 #   icons.ps1 -Size 38  icons of that size, laid out anew (Windows' own medium size: 48)
 #   icons.ps1 -Space 68  room for each icon, in points of 100 % (Windows' own: about 75)
-#   icons.ps1 -IfNeeded   lay out only if some stand level with the dock (runs when Seelen starts)
+#   icons.ps1 -IfNeeded   lay out only if some stand level with the dock (runs when the dock starts)
 param([switch]$Check, [switch]$Undo, [switch]$IfNeeded, [ValidateRange(0, 96)][int]$Size, [ValidateRange(50, 150)][int]$Space)
 $ErrorActionPreference = 'Stop'; New-Item -ItemType Directory -Force "$(Split-Path $PSScriptRoot)\state" | Out-Null
 Add-Type @'
@@ -100,7 +100,7 @@ function Show-Icons {
   $p = [DeskIcons]::Places()
   "icon size: $([DeskIcons]::Size); auto arrange: $([DeskIcons]::Auto); icons: $($p.Count); columns: $(@($p.x | Sort-Object -Unique).Count); rows: $(@($p.y | Sort-Object -Unique).Count); lowest top edge: $(($p.y | Measure-Object -Maximum).Maximum)"
 }
-# The shape of the layout. Those from before are kept: Windows brings it back when Seelen starts, and -IfNeeded knows it by this.
+# The shape of the layout. Those from before are kept: Windows brings it back when the dock starts, and -IfNeeded knows it by this.
 function Get-Shape { $p = [DeskIcons]::Places(); "$(@($p.x | Sort-Object -Unique).Count) $(@($p.y | Sort-Object -Unique).Count) $(($p.y | Measure-Object -Maximum).Maximum)" }
 $old = "$(Split-Path $PSScriptRoot)\state\icons.txt"
 Show-Icons

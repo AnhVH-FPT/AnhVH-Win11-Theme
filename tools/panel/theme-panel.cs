@@ -1,6 +1,6 @@
 // Lists the newest sessions of Claude Desktop, and which of them are at work, in one small file for the Claude Code panel on the desktop
-// (seelen\widgets\descent-tray), with the steps of their last task list. Runs while Seelen UI does and ends by itself when that is gone.
-// watch.cs adds a look at whether Seelen still has its dock on every screen.
+// (widgets\desktop), with the steps of their last task list. Runs while theme-widgets.exe does and ends by itself when that is gone.
+// watch.cs keeps the widgets and icons in their place and tells when the screens change.
 // top.cs measures the programs that use most, while a panel for that is open.
 // notes.cs reads the newest notes of Windows Sticky Notes.
 // research.cs reads how far the research projects are.
@@ -145,7 +145,8 @@ static class Program {
     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
   }
 
-  static bool Seelen() { var p = Process.GetProcessesByName("seelen-ui"); foreach (var x in p) x.Dispose(); return p.Length > 0; }
+  // Whoever shows the figures: theme-widgets.exe. Its mutex tells at once; going through all processes takes milliseconds.
+  public static bool Beside() { Mutex m; if (!Mutex.TryOpenExisting("anhvh-theme-widgets", out m)) return false; m.Dispose(); return true; }
   static int Main(string[] a) {
     if (a.Length == 2 && a[0] == "--once") { Write(Path.GetFullPath(a[1]), Figures()); return 0; }
     if (a.Length == 2 && a[0] == "--top") { Write(Path.GetFullPath(a[1]), Top.Once()); return 0; }
@@ -155,10 +156,12 @@ static class Program {
     bool first; using (new Mutex(true, "anhvh-theme-panel", out first)) {
       if (!first) return 0;
       try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
-      var path = Dir(Environment.SpecialFolder.ApplicationData, @"com.seelen.seelen-ui\data\descent-claude\sessions.json"); var seen = DateTime.UtcNow;
+      var path = Path.GetFullPath(Path.Combine(Here, @"..\..\state\figures\sessions.json")); var seen = DateTime.UtcNow;
       new Thread(() => Top.Run(Path.Combine(Path.GetDirectoryName(path), "top.json"), Write, Note)) { IsBackground = true }.Start();
+      new Thread(() => Watch.Keep(Note)) { IsBackground = true }.Start();
+      new Thread(() => Top.Machine(Path.Combine(Path.GetDirectoryName(path), "machine.json"), Write, Note)) { IsBackground = true }.Start();
       while (true) {
-        if (Seelen()) seen = DateTime.UtcNow; else if ((DateTime.UtcNow - seen).TotalSeconds > 60) return 0;
+        if (Beside()) seen = DateTime.UtcNow; else if ((DateTime.UtcNow - seen).TotalSeconds > 60) return 0;
         try { Write(path, Figures()); } catch (Exception x) { Note(x); }
         try { Research.Look(desk.Values, Path.Combine(Path.GetDirectoryName(path), "research.json"), Write); } catch (Exception x) { Note(x); }
         try { Notes.Look(Path.Combine(Path.GetDirectoryName(path), "notes.json"), Write); } catch (Exception x) { Note(x); }

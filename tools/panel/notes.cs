@@ -1,4 +1,4 @@
-// The newest notes of Windows Sticky Notes for the small panel on the desktop (seelen\widgets\descent-tray), and opening them there.
+// The newest notes of Windows Sticky Notes for the small panel on the desktop (widgets\desktop), and opening them there.
 // Its database is only ever read. New notes and changes are made in Sticky Notes itself, which also keeps them in step with the Microsoft account.
 //   theme-panel.exe --note new | list | <id of a note>
 using System;

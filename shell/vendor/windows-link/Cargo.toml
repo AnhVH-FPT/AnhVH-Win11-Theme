@@ -1,0 +1,13 @@
+# Stands in for windows-link 0.2.1 (MIT OR Apache-2.0, Microsoft). That one has the compiler make its import libraries with dlltool, which needs an
+# assembler that the packages of Rust do not have. This one links the libraries that Microsoft ships ready made, so Rust alone builds the dock.
+[package]
+name = "windows-link"
+version = "0.2.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "windows_link"
+
+[target.'cfg(all(target_arch = "x86_64", target_env = "gnu"))'.dependencies]
+windows_x86_64_gnu = "=0.53.1"

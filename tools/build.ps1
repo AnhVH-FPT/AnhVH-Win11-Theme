@@ -1,4 +1,4 @@
-﻿# Makes the three small programs with the C# compiler that comes with Windows. They must not be running (install.ps1 sees to that).
+﻿# Makes the three small programs of this folder (dock.ps1 makes the dock and theme-widgets.exe) with the C# compiler that comes with Windows. They must not be running (install.ps1 sees to that).
 $ErrorActionPreference = 'Stop'
 $net = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
 if (-not (Test-Path "$net\csc.exe")) { throw ".NET Framework 4.8 compiler not found: $net\csc.exe" }

@@ -4,7 +4,7 @@
 
 Bộ giao diện Windows 11 cho người viết code và nghiên cứu AI: thanh trên, dock và các bảng trên desktop theo phong cách "kính xanh đêm", kèm **15 bộ hình nền động** về AI và khoa học máy tính. Mỗi bộ có bản **tối và sáng**, **động và tĩnh 4K**.
 
-Chạy trên [Seelen UI](https://github.com/eythaann/Seelen-UI) (thanh, dock, các bảng) và [Lively Wallpaper](https://github.com/rocksdanister/lively) (hình nền động).
+Đây là một theme độc lập: dock của theme thay cho taskbar, không cần thêm chương trình dock nào khác. [Lively Wallpaper](https://github.com/rocksdanister/lively) làm hình nền chuyển động.
 
 ![15 bộ hình nền: nửa trái bản tối, nửa phải bản sáng](docs/wallpapers.jpg)
 
@@ -30,14 +30,15 @@ Chạy trên [Seelen UI](https://github.com/eythaann/Seelen-UI) (thanh, dock, c�
 
 | Phần | Nội dung |
 |---|---|
-| **Thanh trên** | Cửa sổ đang dùng và lịch. Bên phải có một hàng nút nhanh (chụp màn hình, terminal, thư mục Tải xuống, Task Manager, máy tính, mạng, âm thanh, nguồn) và một hàng số liệu: GPU, VRAM, CPU, RAM, tốc độ mạng và ổ đĩa |
+| **Thanh trên** | Ở góc trên bên phải: một hàng nút nhanh (chụp màn hình, terminal, thư mục Tải xuống, Task Manager, máy tính, mạng, âm thanh, nguồn) và một hàng số liệu GPU, VRAM, CPU, RAM, tốc độ mạng và ổ đĩa. Thanh tự nhường chỗ khi có cửa sổ chạm tới |
 | **5 chương trình tốn nhất** | Bấm vào số GPU, VRAM, CPU hoặc RAM để xem 5 chương trình dùng nhiều nhất |
-| **Dock** | Trình phát nhạc, nút mở các ứng dụng không đủ chỗ, nút "Chỉnh sửa giao diện", đồng hồ và ngày tháng |
+| **Dock** | Hiện desktop, các ứng dụng, nút "Chỉnh sửa giao diện", nhạc và lời chào, thời tiết, mạng, âm thanh, pin, ngày và giờ. Dock thay cho taskbar và tự nhường chỗ cho cửa sổ |
+| **Thông báo** | Hiện ở giữa mép trên, không đè lên dock |
 | **Thời tiết** | 24 giờ tới và các ngày tiếp theo ở nơi bạn chọn |
 | **Bảng nghiên cứu** | Với từng dự án: giai đoạn, kết quả mới nhất, bước tiếp theo và việc chờ bạn quyết định. Nghiên cứu đã hoàn thành nằm bên dưới. Xem [docs/research-panel.md](docs/research-panel.md) (tiếng Anh) |
 | **Bảng Claude Code** | 5 phiên gần nhất của Claude Desktop (tab Code) kèm tiến độ. Bấm để mở phiên |
 | **Ghi chú** | 3 ghi chú mới nhất trong Sticky Notes của Windows |
-| **Hình nền** | 15 bộ, chọn trong một cửa sổ mở từ dock |
+| **Hình nền** | 15 bộ, chọn trong một cửa sổ mở từ dock. Cửa sổ này cũng đổi qua lại giữa theme và Windows mặc định |
 
 Bảng nào không có gì để hiện thì tự ẩn. Khi bạn cắm thêm màn hình, màn hình đó cũng có đủ thanh, các bảng và hình nền.
 
@@ -69,13 +70,14 @@ Bảng nào không có gì để hiện thì tự ẩn. Khi bạn cắm thêm m�
 | Cần có | Ghi chú |
 |---|---|
 | Windows 11 64-bit | Làm và dùng trên bản Insider (build 26300) |
-| [Seelen UI](https://github.com/eythaann/Seelen-UI) **2.9.0** | Từ Microsoft Store hoặc winget. Bản khác có thể lệch giao diện |
-| [Lively Wallpaper](https://github.com/rocksdanister/lively) **2.2.1** | Từ winget hoặc GitHub, **không dùng bản Microsoft Store**. Không có Lively thì chỉ dùng được hình tĩnh |
+| Mạng, khoảng 145 MB, một lần | Dock được dựng ngay trên máy bạn bằng [Rust](https://www.rust-lang.org). Bộ cài có thể tải Rust vào thư mục của theme, không cài gì vào Windows. Đã có `cargo` thì không cần tải |
+| [Lively Wallpaper](https://github.com/rocksdanister/lively) **2.2.1** | Từ winget hoặc GitHub, **không dùng bản Microsoft Store**. Lively cũng có sẵn các file WebView2 mà các bảng cần |
 | Windows PowerShell 5.1 và .NET Framework 4.8 | Có sẵn trong Windows 11 |
 | Không bắt buộc: Git, Claude Desktop, Microsoft Sticky Notes, Microsoft Edge | Git để tải và cập nhật; Claude và Sticky Notes cho hai bảng tương ứng; Edge để vẽ ảnh tĩnh khớp từng màn hình |
 
 - Không cần quyền quản trị, trừ khi bộ cài của Lively hỏi.
-- Repo không kèm file `.exe`. Ba chương trình nhỏ được biên dịch ngay trên máy bạn từ mã nguồn trong `tools/`, bằng trình biên dịch C# có sẵn của Windows.
+- Repo không kèm file `.exe`. Dock được dựng trên máy bạn từ `shell/` (Rust), bốn chương trình nhỏ từ `widgets/` và `tools/` bằng trình biên dịch C# có sẵn của Windows.
+- Chương trình khác đang thay taskbar (Seelen UI, Smooth…) phải được đóng trước, và không khởi động cùng Windows.
 - Hình nền động dùng thêm bộ nhớ: trên máy làm theme, với hai màn hình là khoảng 575 MB VRAM và 280 MB RAM. Hình tĩnh không tốn thêm.
 
 ## Cài từng bước
@@ -102,25 +104,17 @@ cd AnhVH-Win11-Theme
 
 Không có Git? Trên trang GitHub, chọn **Code → Download ZIP**, giải nén vào `C:\Themes\AnhVH-Win11-Theme`, rồi chạy dòng cuối từ `C:\Themes`.
 
-### Bước 2. Cài hai ứng dụng nền
+### Bước 2. Cài Lively Wallpaper
 
-Ứng dụng nào đã có thì bỏ qua.
-
-```powershell
-winget install --id Seelen.SeelenUI -e
-```
+Đã có thì bỏ qua.
 
 ```powershell
 winget install --id rocksdanister.LivelyWallpaper -e
 ```
 
-### Bước 3. Mở mỗi ứng dụng một lần
+### Bước 3. Mở Lively một lần
 
-1. Mở **Seelen UI** từ menu Start và làm xong các bước chào mừng.
-2. Mở **Lively Wallpaper** và làm xong các bước chào mừng.
-3. Trong cài đặt của cả hai, để bật tùy chọn khởi động cùng Windows.
-
-Bộ cài cần bước này, vì hai ứng dụng chỉ tạo file cài đặt sau lần mở đầu tiên.
+Mở **Lively Wallpaper** từ menu Start, làm xong các bước chào mừng và để bật tùy chọn khởi động cùng Windows.
 
 ### Bước 4. Kiểm tra máy
 
@@ -130,25 +124,21 @@ Lệnh này không thay đổi gì. Nó liệt kê những gì đã có (`[ok]`)
 powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Check
 ```
 
-Trước lần cài đầu, các dòng sau thường là `[missing]`: *programs built*, *theme in Seelen UI*, *starts after signing in*. Bộ cài sẽ lo các phần này.
+Trước lần cài đầu, các dòng sau thường là `[missing]`: *Rust, to build the dock*, *small programs built*, *dock installed*, *starts after signing in*. Bộ cài sẽ lo các phần này.
 
 ### Bước 5. Cài
 
 Ghi nơi bạn ở. Tên này được tra một lần để lấy thời tiết.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -City "Đà Nẵng"
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -GetRust -City "Đà Nẵng"
 ```
 
-Seelen UI sẽ đóng rồi mở lại, màn hình đổi trong khoảng một phút. Cuối cùng bạn thấy lại danh sách như ở bước 4, lúc này đều là `[ok]`.
+`-GetRust` tải Rust (khoảng 145 MB) nếu máy chưa có. Lần đầu mất vài phút, chủ yếu để dựng dock; sau đó dock thay chỗ taskbar và hình nền đổi. Cuối cùng bạn thấy lại danh sách như ở bước 4, lúc này đều là `[ok]`.
 
-Bạn cũng có thể bấm đúp `install.cmd` để cài với lựa chọn mặc định (thời tiết Hà Nội, hình nền Descent, bản tối).
+Khi đã có Rust, bạn cũng có thể bấm đúp `install.cmd` để cài với lựa chọn mặc định (thời tiết Hà Nội, hình nền Descent, bản tối).
 
-### Bước 6. Cho phép các bảng mở file
-
-Lần đầu, Seelen UI có thể hỏi có cho widget **Descent** mở file hoặc chạy chương trình không. Hãy đồng ý: các bảng cần quyền này để mở phiên Claude, thư mục hoặc ghi chú.
-
-### Bước 7. Phần thêm, không bắt buộc
+### Bước 6. Phần thêm, không bắt buộc
 
 Xếp icon desktop lên cao để không bị dock che (lệnh này tắt "Auto arrange icons"):
 
@@ -179,7 +169,7 @@ Nói với Claude điều bạn muốn, ví dụ:
 Claude đọc [CLAUDE.md](CLAUDE.md) để biết cách kiểm tra máy, hỏi bạn trước khi cài thêm phần mềm, cài theme và kiểm tra lại. Sau này bạn có thể nhờ những việc như:
 
 - "Đổi sang hình nền Fourier, bản tĩnh"
-- "Dock bị mất trên màn hình thứ hai, sửa giúp tôi"
+- "Một màn hình không có hình nền, sửa giúp tôi"
 - "Làm hình nền CNN chạy chậm hơn"
 - "Gỡ theme và trả lại như cũ"
 
@@ -190,7 +180,8 @@ Claude đọc [CLAUDE.md](CLAUDE.md) để biết cách kiểm tra máy, hỏi b
 | Tùy chọn | Tác dụng |
 |---|---|
 | `-Check` | Chỉ báo máy đang có gì, thiếu gì |
-| `-InstallApps` | Cài Seelen UI và Lively bằng winget nếu thiếu. Dùng tùy chọn này là chấp nhận điều khoản giấy phép của hai ứng dụng |
+| `-InstallApps` | Cài Lively bằng winget nếu thiếu. Dùng tùy chọn này là chấp nhận điều khoản giấy phép của Lively |
+| `-GetRust` | Tải Rust vào `state\rust` nếu thiếu, để dựng dock |
 | `-City "Huế"` | Nơi xem thời tiết. Mặc định: Hà Nội |
 | `-Wallpaper Neural` | Hình nền ban đầu. Mặc định: `Descent` |
 | `-Kind still` | Hình tĩnh. Mặc định: `moving` (động) |
@@ -202,10 +193,8 @@ Claude đọc [CLAUDE.md](CLAUDE.md) để biết cách kiểm tra máy, hỏi b
 Dùng nhiều tùy chọn cùng lúc:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -City "Cần Thơ" -Wallpaper Convolution -Icons
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -InstallApps -GetRust -City "Cần Thơ" -Wallpaper Convolution -Icons
 ```
-
-Nếu Seelen UI vừa được cài lần đầu, lệnh sẽ dừng để bạn làm xong các bước chào mừng. Sau đó chạy lại đúng lệnh này.
 
 ## Sử dụng
 
@@ -213,21 +202,26 @@ Nếu Seelen UI vừa được cài lần đầu, lệnh sẽ dừng để bạn
 
 ![Cửa sổ "Chỉnh sửa giao diện"](docs/chooser.jpg)
 
-Bấm **nút có hình trăng và mặt trời** trên dock để mở. Bấm vào một hình nền để dùng. Các nút ở hàng đầu:
+Bấm **nút bảng màu** trên dock để mở. Bấm vào một hình nền để dùng. Các nút ở hàng đầu:
 
 | Nút | Tác dụng |
 |---|---|
 | **icon**: Bật / Tắt | Hiện hoặc ẩn icon trên desktop, dock giữ nguyên. Khi hiện lại, icon về đúng chỗ cũ |
-| **hiệu ứng**: Bật / Tắt | Tắt thì đóng Seelen UI, hình nền động và các chương trình nhỏ để nhường máy cho game |
+| **hiệu ứng**: Bật / Tắt | Tắt thì đóng thanh trên, các bảng, hình nền động và nút bảng màu để nhường máy cho game. Dock vẫn còn |
 | **Động / Tĩnh** | Hình nền động hoặc tĩnh. Nên chọn Tĩnh khi card đồ họa đang chạy việc nặng |
 | **Tối / Sáng** | Bản tối hoặc sáng |
+| **theme**: Theme / Windows | Dùng theme, hoặc về Windows mặc định: taskbar gốc, nền sáng, không có bảng nào. Chọn Theme để quay lại, mọi thứ trở về như trước |
 
 Đóng bằng nút **✕**, phím **Esc** hoặc bấm ra ngoài.
 
-Khi tắt hiệu ứng, dock cũng không còn. Để bật lại, mở `tools\chooser\theme-chooser.exe` rồi chọn Bật, hoặc đăng nhập lại Windows, hoặc chạy:
+Khi tắt hiệu ứng hoặc đang dùng Windows mặc định, nút bảng màu không còn trên dock. Hãy mở `tools\chooser\theme-chooser.exe` (có thể ghim vào Start), hoặc chạy một trong hai lệnh:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\effects.ps1 -On
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\look.ps1 theme
 ```
 
 ### Hằng ngày
@@ -235,10 +229,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\effects.ps1 -On
 | Muốn | Làm |
 |---|---|
 | Hiện dock khi đang mở cửa sổ toàn màn hình | Rê chuột xuống mép dưới |
-| Xem các ứng dụng không đủ chỗ trên dock | Rê vào nút **⌃**, nút này chỉ hiện khi cần |
-| Đổi chỗ nút trên dock | Kéo thả |
+| Chỉnh riêng dock | Bấm chuột phải vào chỗ trống trên dock rồi mở cài đặt |
 | Mở lịch | Bấm đồng hồ trên dock |
-| Đổi nhanh tối/sáng | Bấm mặt trăng hoặc mặt trời trong khối biểu tượng khay trên desktop. Màu của các ứng dụng giữ nguyên |
 | Xem cái gì làm máy chậm | Bấm vào số GPU, VRAM, CPU hoặc RAM |
 | Viết ghi chú | Bấm **+** trong bảng ghi chú. Bấm vào ghi chú để mở trong Sticky Notes |
 | Xem chi tiết một nghiên cứu | Bấm vào nghiên cứu đó, một bảng mở ra bên cạnh |
@@ -259,10 +251,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\switch.ps1 -Mode light
 |---|---|---|
 | Nơi xem thời tiết | `install.ps1 -City "..."`, hoặc `town` trong `config.json` | `install.ps1` |
 | Tự đổi tối/sáng theo giờ | `"byClock": true`, `dayStarts`, `nightStarts` trong `config.json` | `install.ps1` |
-| Màu sắc | `seelen/theme/shared/dark.css`, `light.css` | `tools\theme.ps1` |
-| Hình dáng dock và thanh | `seelen/theme/styles/` | `tools\theme.ps1` |
-| Mục trên thanh | `seelen/toolbar.yml` | `install.ps1` |
-| Cỡ dock | Cài đặt của Seelen UI, hoặc cuối file `tools/theme.ps1` | `install.ps1` |
+| Màu sắc | `widgets/colours/dark.css`, `light.css` cho thanh và các bảng; `bar_dark`, `bar_light` trong `tools/dock.ps1` cho dock | `install.ps1` |
+| Nút và hình dáng thanh trên | `widgets/bar.js`, `bar.css` | `install.ps1` |
+| Các mục trên dock, cỡ dock | Cài đặt của dock | không cần |
+| Chương trình của dock | `shell/` (Rust) | `install.ps1` |
 | Cỡ icon desktop | `tools\icons.ps1 -Size 32 -Space 76` | |
 | Dự án trong bảng nghiên cứu | [docs/research-panel.md](docs/research-panel.md) | không cần, bảng tự đọc file |
 
@@ -288,8 +280,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
 
 Gỡ xong mới xóa thư mục. Lưu ý:
 
-- Cài đặt bạn tự đổi trong Seelen UI **sau khi** cài theme cũng quay về bản cũ. Danh sách ứng dụng trên dock được giữ.
-- Seelen UI và Lively không bị gỡ.
+- Lively không bị gỡ.
+- Cài đặt của dock và những file bạn để trên kệ của dock vẫn nằm trong `%LOCALAPPDATA%\AnhVH Theme`. Không cần nữa thì bạn tự xóa thư mục đó.
 - Hình nền cũ chỉ trở lại nếu file ảnh còn ở chỗ cũ.
 
 **Chuyển thư mục.** Gỡ theme, chuyển thư mục, rồi cài lại.
@@ -301,13 +293,15 @@ Bắt đầu bằng `install.ps1 -Check`, sau đó xem các file log trong `stat
 | Hiện tượng | Cách xử lý |
 |---|---|
 | "running scripts is disabled" | Dùng đủ lệnh có `-ExecutionPolicy Bypass`, hoặc bấm đúp `install.cmd` |
-| "Seelen UI has not been set up yet" | Làm xong các bước chào mừng của Seelen UI, rồi chạy lại lệnh |
+| "Rust is needed to build the dock" | Chạy lại lệnh, thêm `-GetRust` |
+| "the dock could not be built" | Xem cuối file `state\dock-build.log`. Thường do mạng bị ngắt: chạy lại |
+| "Another dock is running" | Đóng Seelen UI hoặc Smooth và tắt việc khởi động cùng Windows của nó |
 | Đổi hình nền không được | Xem `state\switch.log`. Mở Lively rồi thử lại |
 | Một màn hình không có hình nền | Sau khi cắm, chờ khoảng 15 giây, rồi chạy `tools\switch.ps1 -Mode check` |
-| Mất dock hoặc thanh sau khi máy ngủ | Theme tự mở lại Seelen UI sau khoảng 20 giây. Muốn làm ngay: `tools\reopen-seelen.ps1` |
+| Mất thanh trên hoặc các bảng | Chạy `tools\switch.ps1`. Log nằm ở `state\widgets.log` |
 | Nút "Chỉnh sửa giao diện" không mở gì | Thư mục đã bị chuyển chỗ, hoặc phần mềm diệt virus chặn `theme-chooser.exe`. Chạy lại `install.ps1` |
-| Dock biến mất, taskbar gốc của Windows hiện ra | Hiệu ứng đang tắt. Chạy `tools\effects.ps1 -On` |
-| Không thấy mặt trăng/mặt trời trong khay | Có thể bạn đã chọn "Tắt nút này". Chạy lại `install.ps1` |
+| Dock biến mất, taskbar gốc của Windows hiện ra | Đang chọn Windows mặc định, hoặc dock đã bị đóng. Chạy `tools\look.ps1 theme` |
+| Không thấy nút bảng màu trên dock | Có thể bạn đã chọn "Tắt nút này". Chạy lại `install.ps1` |
 | Icon desktop nằm sau dock | Chạy `tools\icons.ps1`. Hoàn tác bằng `tools\icons.ps1 -Undo` |
 | Thời tiết không hiện | Máy cần kết nối được tới `api.open-meteo.com` |
 | Thiếu một bảng | Bảng đó không có gì để hiện: không có phiên Claude Desktop, không có ghi chú, hoặc không có dự án nào có lộ trình |
@@ -316,7 +310,8 @@ Bắt đầu bằng `install.ps1 -Check`, sau đó xem các file log trong `stat
 
 | Nơi | Thay đổi |
 |---|---|
-| `%APPDATA%\com.seelen.seelen-ui` | Thêm theme, plugin và widget tên `descent-*`, đổi `settings.json` và bố cục thanh, thêm 3 nút vào dock. File cũ được lưu trong `state\backup` |
+| `%LOCALAPPDATA%\Programs\AnhVH Theme` | Chương trình của dock, kèm lối tắt trong menu Start |
+| `%LOCALAPPDATA%\AnhVH Theme` | Cài đặt và danh sách của dock |
 | Thư viện của Lively | Bản sao của những hình nền bạn chọn, tên `cs-*` |
 | Registry của người dùng | Taskbar tối/sáng (`SystemUsesLightTheme`) và hình nền Windows |
 | Task Scheduler | Tác vụ `AnhVH-Win11-Theme`, chạy sau khi đăng nhập và mở khóa |
@@ -325,7 +320,7 @@ Bắt đầu bằng `install.ps1 -Check`, sau đó xem các file log trong `stat
 ## Quyền riêng tư
 
 - Theme không gửi gì về bạn đi đâu, trừ phần thời tiết: tọa độ nơi bạn chọn được gửi tới [Open-Meteo](https://open-meteo.com), và `-City` gửi tên nơi đó một lần để tra tọa độ.
-- Bảng Claude Code đọc danh sách và nhật ký phiên trên máy này. Tên phiên, thư mục, trạng thái và các bước được ghi vào một file trong thư mục dữ liệu của Seelen UI.
+- Bảng Claude Code đọc danh sách và nhật ký phiên trên máy này. Tên phiên, thư mục, trạng thái và các bước được ghi vào một file trong `state\figures`.
 - Bảng ghi chú chỉ đọc dữ liệu của Sticky Notes. Phần đầu của 3 ghi chú mới nhất được ghi vào cùng thư mục đó.
 - Bảng nghiên cứu chỉ đọc file trong dự án của bạn.
 - Cài đặt của Claude Code không bị thay đổi.
@@ -339,18 +334,20 @@ install.ps1, uninstall.ps1    cài và gỡ (file .cmd để bấm đúp)
 config.json                   nơi xem thời tiết, đổi tối/sáng theo giờ
 CLAUDE.md                     hướng dẫn cho Claude Code
 docs/research-panel.md        các file mà bảng nghiên cứu đọc
-seelen/                       theme, plugin, widget và bố cục thanh cho Seelen UI
+shell/                        dock (Rust, GPL-3; xem shell/CHANGES.md)
+widgets/                      thanh trên và các bảng
 wallpapers/moving, still      hình động (HTML) và hình tĩnh 4K
 wallpapers/src                mã nguồn hình nền
 tools/switch.ps1              đổi hình nền, tối/sáng
 tools/effects.ps1             tắt và bật hiệu ứng
-tools/theme.ps1               đưa theme vào Seelen UI
+tools/look.ps1                dùng theme hoặc về Windows mặc định
+tools/dock.ps1                dựng dock và ghi cài đặt của dock
 tools/chooser, button, panel  mã nguồn của ba chương trình nhỏ
 state/                        tạo trên máy bạn: bản lưu, lựa chọn, log (không đưa lên Git)
 ```
 
 ## Ghi công và giấy phép
 
-Theme dựa trên [Seelen UI](https://github.com/eythaann/Seelen-UI), [Lively Wallpaper](https://github.com/rocksdanister/lively) và dữ liệu thời tiết của [Open-Meteo](https://open-meteo.com). Đây là dự án cá nhân, không thuộc về các dự án trên, Microsoft hay Anthropic.
+Dock được làm từ [Smooth](https://github.com/SmoothShell/Smooth) 0.6.0 của nhóm Smooth; những chỗ đã sửa được ghi trong [shell/CHANGES.md](shell/CHANGES.md). Hình nền động chạy bằng [Lively Wallpaper](https://github.com/rocksdanister/lively), thời tiết lấy từ [Open-Meteo](https://open-meteo.com). Đây là dự án cá nhân, không thuộc về các dự án trên, Microsoft hay Anthropic: gặp lỗi thì báo ở đây, đừng báo cho họ.
 
-Phát hành theo [giấy phép MIT](LICENSE). Seelen UI và Lively Wallpaper có giấy phép riêng và không nằm trong repo này.
+**Hai giấy phép:** toàn bộ thư mục `shell/` theo [GNU General Public License 3.0](shell/LICENSE), giống Smooth. Phần còn lại theo [giấy phép MIT](LICENSE). Lively Wallpaper có giấy phép riêng và không nằm trong repo này.

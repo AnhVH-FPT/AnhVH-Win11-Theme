@@ -1,9 +1,0 @@
-id: "@descent/curve"
-metadata: { displayName: "Descent: đường tải GPU" }
-icon: LuChartSpline
-target: "@seelen/fancy-toolbar"
-plugin:
-  scopes: [Gpu]
-  canvasSize: 76
-  render: !include render.js
-  tooltip: return "Tải GPU trong khoảng 90 giây gần nhất"

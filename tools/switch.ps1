@@ -1,4 +1,4 @@
-﻿# Light or dark, and which wallpaper: the wallpaper, the taskbar colour of Windows and the Descent theme of Seelen UI together.
+﻿# Light or dark, and which wallpaper: the wallpaper, the taskbar colour of Windows together; the dock and the panels follow that colour.
 #   switch.ps1 -Mode light     one of them now (also dark); stays until the other one is chosen
 #   switch.ps1 -Set Neural -Kind still    another set of pictures, moving or still (the chooser on the dock calls this); kept in state\wallpaper.txt
 #   switch.ps1 -Mode check     gives the wallpaper to screens that have none, as after another one was plugged in, and leaves the others alone;
@@ -25,32 +25,40 @@ $StillAt = if ($Set -eq 'Convolution') { 53 } else { 6 } # the moment to show wh
 $exe = Get-Lively; if (-not $exe) { $Kind = 'still' } # nothing to move it with
 if ($switch -and $Mode -eq 'auto') { $Mode = Get-Now; $NoButton = $true }
 
-# Effects switched off for a game (effects.ps1): start nothing. Signing in anew starts Seelen by itself, and that ends it.
-$quiet = $false; $offFile = "$State\effects.off"
+# Effects switched off for a game (effects.ps1): start nothing. Signing in anew starts everything, and that ends it.
+if ($Mode -eq 'auto' -and (Test-Path "$State\plain.txt")) { return } # Windows as it comes was chosen (look.ps1)
+# After signing in this starts the dock, before anything else. It takes the place of the taskbar of Windows, so that has to be there first.
+if ($Mode -eq 'auto' -and (Test-Path $Exe) -and -not (Test-Dock)) {
+  Add-Type 'using System;using System.Runtime.InteropServices;public class Bar0{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);}'
+  for ($i = 0; $i -lt 150 -and [Bar0]::FindWindow('Shell_TrayWnd', $null) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
+  try { Start-Dock } catch { Say $_.Exception.Message }
+}
+$quiet = $false; $new = $false; $offFile = "$State\effects.off"
 if (Test-Path $offFile) {
   if ($Mode -eq 'auto') {
     $new = ((Get-Date) - (Get-Process explorer | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalMinutes -lt 3
-    for ($i = 0; $new -and $i -lt 60 -and -not (Get-Process seelen-ui -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
   }
-  if (Get-Process seelen-ui -ErrorAction SilentlyContinue) { Remove-Item $offFile } elseif ($Mode -in 'auto', 'check') { return } else { $quiet = $true; $NoButton = $true }
+  if ($new -and (Test-Dock)) { Remove-Item $offFile } elseif ($Mode -in 'auto', 'check') { return } else { $quiet = $true; $NoButton = $true }
 }
 
 # The button on the bar. Started through Explorer, so that it outlives this task.
 $button = "$PSScriptRoot\button\theme-button.exe"
 if (-not $NoButton -and (Test-Path $button) -and -not (Test-Path "$State\button.off") -and -not (Get-Process theme-button -ErrorAction SilentlyContinue)) { explorer.exe $button }
 
-# Windows moves the desktop icons when Seelen starts. Give both time, then lift any that ended up level with the dock.
+# Windows moves the desktop icons when the dock starts. Give both time, then lift any that ended up level with the dock.
 if ($Mode -eq 'auto' -and (Test-Path "$State\icons.on")) {
-  for ($i = 0; $i -lt 30 -and -not (Get-Process seelen-ui -ErrorAction SilentlyContinue); $i++) { if (-not (Get-Process slu-service -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
-  $s = Get-Process seelen-ui -ErrorAction SilentlyContinue | Select-Object -First 1
+  $s = Get-Process anhvh-theme -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($s) {
     if (((Get-Date) - $s.StartTime).TotalSeconds -lt 40) { Start-Sleep 20 }
     try { & "$PSScriptRoot\icons.ps1" -IfNeeded | Out-Null } catch { Say "icons: $($_.Exception.Message)" }
   }
 }
-# The figures for the Claude Code panel of Seelen. It ends by itself when Seelen is gone.
+# The bar at the top and the panels on the desktop; they end by themselves when the dock is gone.
+$widgets = "$Root\widgets\theme-widgets.exe"; $beside = -not $quiet -and (Test-Path $widgets) -and (Test-Dock)
+if ($beside -and -not (Get-Process theme-widgets -ErrorAction SilentlyContinue)) { explorer.exe $widgets; Start-Sleep 2 }
+# The figures for them. It ends by itself when they are gone.
 $figures = "$PSScriptRoot\panel\theme-panel.exe"
-if ((Test-Path $figures) -and (Get-Process seelen-ui -ErrorAction SilentlyContinue) -and -not (Get-Process theme-panel -ErrorAction SilentlyContinue)) { explorer.exe $figures }
+if ((Test-Path $figures) -and $beside -and -not (Get-Process theme-panel -ErrorAction SilentlyContinue)) { explorer.exe $figures }
 if ($Mode -eq 'auto' -and -not $ByClock) { $Mode = 'check' }
 if ($Mode -eq 'check') {
   # Only what is missing: a screen that already shows its wallpaper is left alone, so nothing is loaded twice.
@@ -106,8 +114,6 @@ try {
   Set-ItemProperty $Colours SystemUsesLightTheme ([int]($want -eq 'light')) -Type DWord
   [void][Tell2]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, 'ImmersiveColorSet', 2, 1000, [ref]$r)
 
-  # The Descent theme of Seelen UI has a light and a dark set of colours too; Seelen takes them up at once.
-  if (Get-Process seelen-ui -ErrorAction SilentlyContinue) { try { & "$PSScriptRoot\theme.ps1" -Mode $want | Out-Null } catch { Say "Seelen theme: $($_.Exception.Message)" } }
   }
 
   # 3. The moving picture. After signing in Lively may need a moment.

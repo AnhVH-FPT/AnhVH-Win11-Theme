@@ -1,4 +1,0 @@
-.weg-item-preview-container { background: var(--d-glass); }
-.weg-item-preview { background: var(--d-tile); border: 1px solid transparent; }
-.weg-item-preview:hover { background: var(--d-tile-hover); border-color: var(--d-violet); }
-.weg-item-preview-title { font-family: var(--d-code); font-weight: 400; }
